@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+# Recorded payloads, compared byte for byte.
+tests/frames/*.bin binary
+tests/frames/*.json text eol=lf

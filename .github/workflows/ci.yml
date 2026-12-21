@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: 2026 Sigmastone OÜ
+# SPDX-License-Identifier: MPL-2.0
+
+name: CI
+
+# A push to this repository, and nothing else: a pull request from a fork starts no job.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    # Ubuntu 22.04 has the oldest tools the SDK supports: CMake 3.22 and g++ 11.
+    runs-on: [ self-hosted, Linux, X64 ]
+    container: ubuntu:22.04
+    steps:
+    - name: Install the tools
+      run: |
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          ca-certificates cmake g++ git make python3-pip
+        pip3 install "clang-format==22.1.*"
+    - uses: actions/checkout@v7
+    - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
+    - run: cmake --build build --target format-check
+    - run: cmake --build build
+    - run: ctest --test-dir build --output-on-failure
+
+  windows:
+    runs-on: [ self-hosted, Windows, X64 ]
+    steps:
+    - uses: actions/checkout@v7
+    # Visual Studio does not put its CMake on the path.
+    - name: Find CMake
+      shell: pwsh
+      run: |
+        if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $root = & $vswhere -latest -products * -property installationPath
+          $bin = Join-Path $root 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
+          if (-not (Test-Path (Join-Path $bin 'cmake.exe'))) { throw "No CMake in $root" }
+          Add-Content $env:GITHUB_PATH $bin
+        }
+    - run: cmake -S . -B build -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
+    - run: cmake --build build --config Release
+    - run: ctest --test-dir build -C Release --output-on-failure
+
+  macos:
+    runs-on: [ self-hosted, macOS, ARM64 ]
+    steps:
+    - uses: actions/checkout@v7
+    - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
+    - run: cmake --build build
+    - run: ctest --test-dir build --output-on-failure
