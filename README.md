@@ -4,9 +4,9 @@ The C++ library for writing Neurotrader algorithms. An algorithm written with it
 forms from one source: as a plugin, a dynamic library that Neurotrader loads, and as a
 standalone program that Neurotrader reaches over the network.
 
-The SDK is under construction and has no release yet. The plugin form works: an algorithm
-is a class, its parameters and indicators are declared in it, and one line makes the library
-that Neurotrader loads. The standalone form is not written yet.
+The SDK is under construction and has no release yet. Both forms work: an algorithm is a
+class, its parameters and indicators are declared in it, one line makes the library that
+Neurotrader loads, and one line makes the program that it reaches.
 
 ## An algorithm
 
@@ -72,7 +72,8 @@ An algorithm declines by throwing `neurotrader::Refusal`, and the user reads its
 other exception counts as a defect in the algorithm: Neurotrader reports it and ends the run.
 No exception leaves the library.
 
-`examples/crossover` is a complete algorithm that also keeps state across a pause.
+`examples/crossover` is a complete algorithm that also keeps state across a pause, built in
+both forms.
 
 ## A plugin
 
@@ -93,6 +94,42 @@ library, and shows nothing of it but the six functions that Neurotrader calls. T
 therefore loads on a machine that has no compiler installed. The function also forbids the
 compiler to fuse a multiplication and an addition into one instruction, which would give a
 backtest other numbers on one processor than on another.
+
+## A program
+
+The same class also runs as a program of its own, which is convenient while an algorithm is
+being written: it starts in a debugger, and a change needs no upload. The program serves the
+algorithm, and Neurotrader reaches it through its algorithm `Remote`.
+
+```cpp
+#include "dip.hpp"
+
+int main() { return neurotrader::serve<Dip>(); }
+```
+
+```cmake
+neurotrader_add_program(dip_program main.cpp)
+```
+
+The program prints an address, `http://127.0.0.1:9000/` unless told otherwise. In Neurotrader,
+add the algorithm `Remote` to a simulation and give it that address. Every run that uses it is
+a session of its own with the program, which serves until Ctrl+C.
+
+`serve` takes the port, the host and the transport, and the values of the parameters that
+differ from their defaults:
+
+```cpp
+return nt::serve<Dip>({.port = 9100, .transport = nt::Transport::websocket},
+                      {{"period", 50}});
+```
+
+A WebSocket is faster for a backtest, because a step is one message on a connection that
+stays open.
+
+Nothing in the protocol checks who is calling. The program therefore listens on the loopback
+address, where only programs on the same machine reach it, and it refuses requests that come
+from a web page. A host other than the loopback address opens the algorithm to every machine
+that can reach it.
 
 ## Requirements
 
@@ -131,17 +168,19 @@ Functions, variables and namespaces are written in `snake_case`, and types in `P
 | Path | Contents |
 |---|---|
 | `include/neurotrader.hpp` | Everything an algorithm needs, in one header |
-| `include/neurotrader/` | The class, the step, orders, indicators, parameters and the plugin form |
+| `include/neurotrader/` | The class, the step, orders, indicators, parameters and the two forms |
 | `include/neurotrader/abi/` | The records and frames of the plugin boundary |
 | `include/neurotrader/third_party/` | Code of other projects that the SDK carries with it |
 | `src/` | The sources of the library |
 | `examples/` | Example algorithms |
 | `tests/` | The tests |
 | `tests/frames/` | Frames recorded by the Rust SDK, which the tests compare against |
-| `cmake/` | `neurotrader_add_plugin` and the formatting targets |
+| `src/third_party/` | Code of another project that only the sources use |
+| `cmake/` | `neurotrader_add_plugin`, `neurotrader_add_program` and the formatting targets |
 
 ## Licence
 
 The SDK is licensed under the Mozilla Public License 2.0. See `LICENSE`. It carries the
 library JSON for Modern C++ by Niels Lohmann, which is under the MIT licence
-(`include/neurotrader/third_party/`).
+(`include/neurotrader/third_party/`), and the library cpp-httplib by Yuji Hirose, which is under
+the MIT licence as well (`src/third_party/`).

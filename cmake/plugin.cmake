@@ -66,3 +66,14 @@ function(neurotrader_add_plugin name)
                                                 ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/plugin.exports)
   endif()
 endfunction()
+
+# Makes a program that serves an algorithm to the engine over the network, with `serve`.
+#
+#   neurotrader_add_program(my_strategy main.cpp)
+#
+# It is compiled as a plugin is, so that an algorithm gives the same numbers in both forms.
+function(neurotrader_add_program name)
+  add_executable(${name} ${ARGN})
+  target_link_libraries(${name} PRIVATE neurotrader::sdk)
+  neurotrader_plugin_settings(${name})
+endfunction()

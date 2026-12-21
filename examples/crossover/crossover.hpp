@@ -3,6 +3,12 @@
 
 // A moving average crossover: long while the fast average is above the slow one, and out of
 // the market otherwise.
+//
+// The class is here, and the two forms it runs in are one short file each: `plugin.cpp` makes
+// the library that Neurotrader loads, and `main.cpp` the program that it reaches over the
+// network.
+
+#pragma once
 
 #include <optional>
 #include <span>
@@ -95,5 +101,3 @@ private:
   nt::Ticker ticker_;
   std::optional<bool> above_;
 };
-
-NEUROTRADER_EXPORT_ALGORITHMS(Crossover);

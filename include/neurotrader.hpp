@@ -19,6 +19,7 @@
 #include "neurotrader/plugin.hpp"
 #include "neurotrader/program.hpp"
 #include "neurotrader/random.hpp"
+#include "neurotrader/server.hpp"
 #include "neurotrader/slots.hpp"
 #include "neurotrader/step.hpp"
 #include "neurotrader/trading.hpp"

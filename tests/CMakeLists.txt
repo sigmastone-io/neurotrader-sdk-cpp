@@ -22,10 +22,17 @@ add_executable(
   parameters.cpp
   plugin.cpp
   program.cpp
+  server.cpp
   slots.cpp
   trading.cpp)
 target_link_libraries(neurotrader_sdk_tests PRIVATE neurotrader::sdk)
 target_include_directories(neurotrader_sdk_tests SYSTEM PRIVATE ${third_party})
+# The tests of the server are its client, with the library the server is made of.
+target_include_directories(neurotrader_sdk_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_include_directories(neurotrader_sdk_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/src/third_party)
+if(MSVC)
+  set_source_files_properties(server.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif()
 target_compile_definitions(
   neurotrader_sdk_tests PRIVATE NEUROTRADER_SDK_FRAMES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/frames")
 

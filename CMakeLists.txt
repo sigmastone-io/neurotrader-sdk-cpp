@@ -29,6 +29,7 @@ add_library(
   src/parameters.cpp
   src/plugin.cpp
   src/program.cpp
+  src/server.cpp
   src/shared.cpp
   src/slots.cpp
   src/step.cpp
@@ -39,6 +40,18 @@ target_compile_features(neurotrader_sdk PUBLIC cxx_std_20)
 target_include_directories(neurotrader_sdk
                            PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_compile_definitions(neurotrader_sdk PRIVATE NEUROTRADER_SDK_VERSION="${PROJECT_VERSION}")
+
+# The servers of the standalone form need threads and sockets. A plugin links the same library
+# and takes none of it, because nothing in a plugin refers to the servers.
+target_include_directories(neurotrader_sdk SYSTEM PRIVATE src/third_party)
+find_package(Threads REQUIRED)
+target_link_libraries(neurotrader_sdk PUBLIC Threads::Threads)
+if(WIN32)
+  target_link_libraries(neurotrader_sdk PUBLIC ws2_32)
+endif()
+if(MSVC)
+  set_source_files_properties(src/server.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif()
 neurotrader_plugin_settings(neurotrader_sdk)
 neurotrader_sdk_warnings(neurotrader_sdk)
 
