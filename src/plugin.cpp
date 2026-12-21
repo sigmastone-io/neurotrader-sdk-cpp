@@ -159,7 +159,7 @@ public:
               std::size_t *out_len) {
     switch (method) {
     case Method::validate:
-      algorithm().validate(tickers_of(parse(input, "the tickers")));
+      algorithm().validate(arranged(tickers_of(parse(input, "the tickers"))));
       return Status::ok;
     case Method::setup:
       setup(input);
@@ -217,12 +217,21 @@ private:
     return *algorithm_;
   }
 
+  // The tickers as the author's member functions get them.
+  std::vector<Ticker> arranged(std::vector<Ticker> tickers) const {
+    const auto &slots = entry_.definition.slots;
+    if (slots.empty()) {
+      return tickers;
+    }
+    return assign_slots(entry_.definition.name, slots, tickers);
+  }
+
   void setup(std::string_view input) {
     const Json request = parse(input, "the setup request");
     if (!request.is_object() || !request.contains("tickers")) {
       throw InvalidInput("the setup request has no tickers");
     }
-    auto tickers = tickers_of(request["tickers"]);
+    const auto tickers = arranged(tickers_of(request["tickers"]));
     std::vector<std::string> columns;
     try {
       if (const auto series = request.find("series"); series != request.end()) {
@@ -391,6 +400,14 @@ Json definition_json(const Entry &entry) {
                    {"parameter_schema", parameter_schema(definition.parameters)},
                    // The engine computes the indicators, as it does for every language but Rust.
                    {"host_indicators", true}};
+  if (!definition.slots.empty()) {
+    check_slots(definition.name, definition.slots);
+    Json slots = Json::array();
+    for (const auto &slot : definition.slots) {
+      slots.push_back(slot.to_json());
+    }
+    document["slots"] = std::move(slots);
+  }
   // The indicators as the catalog shows them: those of an instance with every parameter at
   // its default. An algorithm that cannot be made that way is listed without them.
   try {

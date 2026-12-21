@@ -18,6 +18,7 @@
 #include "neurotrader/market.hpp"
 #include "neurotrader/parameters.hpp"
 #include "neurotrader/random.hpp"
+#include "neurotrader/slots.hpp"
 #include "neurotrader/step.hpp"
 #include "neurotrader/trading.hpp"
 
@@ -45,6 +46,10 @@ struct Definition {
   std::string description = {};
   std::vector<Category> categories = {};
   std::vector<Param> parameters = {};
+  // The instruments the algorithm takes, where it takes certain ones. `validate` and `setup`
+  // then get one ticker for each slot, in this order, and tickers that do not fit are refused
+  // before either is called.
+  std::vector<Slot> slots = {};
 };
 
 // One trading algorithm. Derive from it and write `step`; everything else has a default.
@@ -63,6 +68,8 @@ public:
   virtual ~Algorithm() = default;
 
   // Throw `Refusal` if the algorithm cannot trade these tickers. Called before a run starts.
+  // The tickers are in the order of the definition's slots, or in the engine's where it has
+  // none.
   virtual void validate(std::span<const Ticker> tickers);
 
   // The indicators the engine is to compute. Asked once for each instance, before `validate`.

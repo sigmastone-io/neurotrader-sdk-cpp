@@ -35,6 +35,8 @@ const char *const btc_id = "20000000-0000-4000-8000-000000000001";
 const char *const eur_id = "20000000-0000-4000-8000-000000000002";
 const char *const probe_id = "30000000-0000-4000-8000-000000000001";
 const char *const plain_id = "30000000-0000-4000-8000-000000000002";
+const char *const filtered_id = "30000000-0000-4000-8000-000000000003";
+const char *const eth_id = "20000000-0000-4000-8000-000000000003";
 
 // Does what its `mode` says, so that each path through the boundary can be taken.
 class Probe : public nt::Algorithm {
@@ -115,9 +117,35 @@ public:
   std::vector<nt::Action> step(const nt::Step &) override { return {}; }
 };
 
+// Takes two instruments, and remembers the order it was given them in.
+class Filtered : public nt::Algorithm {
+public:
+  static nt::Definition definition() {
+    return {.id = filtered_id,
+            .name = "Filtered",
+            .slots = {nt::slot("filter", nt::Role::signal).base(nt::asset(eth_id, "ETH", "Ether")),
+                      nt::slot("traded").quote(nt::AssetClass::fiat)}};
+  }
+
+  void validate(std::span<const nt::Ticker> tickers) override { remember(tickers); }
+  void setup(std::span<const nt::Ticker> tickers) override { remember(tickers); }
+  std::vector<nt::Action> step(const nt::Step &) override { return {}; }
+  nt::Json store_state() const override { return order_; }
+
+private:
+  void remember(std::span<const nt::Ticker> tickers) {
+    order_.clear();
+    for (const auto &ticker : tickers) {
+      order_ += ticker.symbol + " ";
+    }
+  }
+
+  std::string order_;
+};
+
 } // namespace
 
-NEUROTRADER_EXPORT_ALGORITHMS(Probe, Plain);
+NEUROTRADER_EXPORT_ALGORITHMS(Probe, Plain, Filtered);
 
 namespace {
 
@@ -248,7 +276,7 @@ TEST_CASE("the manifest lists the algorithms, and reports its length to a buffer
   CHECK(manifest["name"] == "sdk-tests");
   CHECK(manifest["abi_version"] == 2);
   CHECK(manifest["sdk_version"].is_string());
-  REQUIRE(manifest["algorithms"].size() == 2);
+  REQUIRE(manifest["algorithms"].size() == 3);
 
   const auto &probe = manifest["algorithms"][0];
   CHECK(probe["id"] == probe_id);
@@ -262,6 +290,9 @@ TEST_CASE("the manifest lists the algorithms, and reports its length to a buffer
   CHECK(plain["parameter_schema"].is_null());
   CHECK(plain["description"] == "");
   CHECK_FALSE(plain.contains("indicators"));
+  CHECK_FALSE(plain.contains("slots"));
+  CHECK(manifest["algorithms"][2]["slots"][0]["base"]["asset"]["symbol"] == "ETH");
+  CHECK(manifest["algorithms"][2]["slots"][1]["quote"]["class"] == "fiat");
 
   CHECK(nt_manifest(out.data(), out.size(), nullptr) == code(Status::invalid_input));
 }
@@ -452,4 +483,27 @@ TEST_CASE("the log goes to the function the engine installs, and an exception is
   CHECK(answer.payload == std::string("step() returned an order on ") + btc_id +
                               ", which is not a ticker of this run");
   CHECK(nt_instance_free(stray) == code(Status::ok));
+}
+
+TEST_CASE("an algorithm with slots gets its tickers in slot order, or the run is refused") {
+  auto tickers = nt::Json::parse(tickers_json());
+  auto etheur = tickers[0];
+  etheur["id"] = "10000000-0000-4000-8000-000000000002";
+  etheur["symbol"] = "ETHEUR";
+  etheur["base"] = eth_id;
+  tickers.push_back(etheur);
+
+  const auto handle = make(filtered_id);
+  REQUIRE(call(handle, Method::validate, tickers.dump()).status == code(Status::ok));
+  CHECK(nt::Json::parse(call(handle, Method::store_state).payload)["state"] == "ETHEUR BTCEUR ");
+  const auto setup = nt::Json{{"tickers", tickers}, {"series", nt::Json::array()}};
+  REQUIRE(call(handle, Method::setup, setup.dump()).status == code(Status::ok));
+  CHECK(nt::Json::parse(call(handle, Method::store_state).payload)["state"] == "ETHEUR BTCEUR ");
+
+  const auto refused = call(handle, Method::validate, nt::Json::array({etheur}).dump());
+  CHECK(refused.status == code(Status::refused));
+  CHECK(refused.payload == "Filtered has no instrument left for its traded role, which takes an "
+                           "instrument priced in a fiat currency: ETHEUR is needed by another "
+                           "role.");
+  CHECK(nt_instance_free(handle) == code(Status::ok));
 }

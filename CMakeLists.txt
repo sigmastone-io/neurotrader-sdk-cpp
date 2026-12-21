@@ -28,6 +28,7 @@ add_library(
   src/log.cpp
   src/parameters.cpp
   src/plugin.cpp
+  src/slots.cpp
   src/step.cpp
   src/trading.cpp)
 add_library(neurotrader::sdk ALIAS neurotrader_sdk)
