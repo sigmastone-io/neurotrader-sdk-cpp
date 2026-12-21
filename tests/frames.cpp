@@ -20,10 +20,10 @@
 #include <vector>
 
 #include <doctest/doctest.h>
-#include <nlohmann/json.hpp>
 
 #include "neurotrader/abi/frame.hpp"
 #include "neurotrader/abi/record.hpp"
+#include "neurotrader/json.hpp"
 
 namespace {
 

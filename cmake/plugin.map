@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Sigmastone OÜ
+# SPDX-License-Identifier: MPL-2.0
+
+# What a plugin shows on Linux: the functions of the boundary, and nothing else.
+{
+  global:
+    nt_*;
+  local:
+    *;
+};

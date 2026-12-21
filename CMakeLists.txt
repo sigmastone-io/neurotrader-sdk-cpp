@@ -10,20 +10,41 @@ project(
   DESCRIPTION "The C++ SDK for Neurotrader algorithms"
   LANGUAGES CXX)
 
-add_library(neurotrader_sdk INTERFACE)
-add_library(neurotrader::sdk ALIAS neurotrader_sdk)
-target_compile_features(neurotrader_sdk INTERFACE cxx_std_20)
-target_include_directories(neurotrader_sdk
-                           INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-
-# The tests and the formatting targets are for work on the SDK itself. A project that fetches
-# the SDK gets the library and nothing else.
+# The tests, the examples and the formatting targets are for work on the SDK itself. A project
+# that fetches the SDK gets the library and `neurotrader_add_plugin`, and nothing else.
 option(NEUROTRADER_SDK_BUILD_TESTS "Build the tests of the SDK" ${PROJECT_IS_TOP_LEVEL})
-option(NEUROTRADER_SDK_WARNINGS_AS_ERRORS "Fail the build of the tests on a warning" OFF)
+option(NEUROTRADER_SDK_BUILD_EXAMPLES "Build the examples of the SDK" ${PROJECT_IS_TOP_LEVEL})
+option(NEUROTRADER_SDK_WARNINGS_AS_ERRORS "Fail the build of the SDK on a warning" OFF)
+
+include(cmake/plugin.cmake)
+
+# A static library, because it becomes part of each plugin: a plugin is one file that needs
+# nothing beside it.
+add_library(
+  neurotrader_sdk STATIC
+  src/algorithm.cpp
+  src/id.cpp
+  src/indicators.cpp
+  src/log.cpp
+  src/parameters.cpp
+  src/plugin.cpp
+  src/step.cpp
+  src/trading.cpp)
+add_library(neurotrader::sdk ALIAS neurotrader_sdk)
+target_compile_features(neurotrader_sdk PUBLIC cxx_std_20)
+target_include_directories(neurotrader_sdk
+                           PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+target_compile_definitions(neurotrader_sdk PRIVATE NEUROTRADER_SDK_VERSION="${PROJECT_VERSION}")
+neurotrader_plugin_settings(neurotrader_sdk)
+neurotrader_sdk_warnings(neurotrader_sdk)
 
 if(PROJECT_IS_TOP_LEVEL)
   set(CMAKE_CXX_EXTENSIONS OFF)
   include(cmake/format.cmake)
+endif()
+
+if(NEUROTRADER_SDK_BUILD_EXAMPLES)
+  add_subdirectory(examples/crossover)
 endif()
 
 if(NEUROTRADER_SDK_BUILD_TESTS)
