@@ -94,6 +94,11 @@ FetchContent_MakeAvailable(neurotrader_sdk)
 neurotrader_add_plugin(my_strategies dip.cpp)
 ```
 
+The library is named after the plugin and is at the top of the build folder, whatever CMake
+generates for: `build/my_strategies.dll` on Windows, `build/my_strategies.so` on Linux and
+`build/my_strategies.dylib` on macOS. That is where the engine looks for the plugin of a
+project that is linked to it.
+
 Every release carries a source archive and its checksum, and the notes of the release give
 these lines with both filled in. The SDK is compiled together with the plugin, by the same
 compiler and with the same settings, so there is no binary of the SDK to match. Until the

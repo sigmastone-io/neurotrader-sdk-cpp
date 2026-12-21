@@ -48,8 +48,13 @@ function(neurotrader_add_plugin name)
   target_link_libraries(${name} PRIVATE neurotrader::sdk)
   target_compile_definitions(${name} PRIVATE NEUROTRADER_PLUGIN_NAME="${name}")
   neurotrader_plugin_settings(${name})
-  # The file is named after the plugin on every system, without a "lib" in front.
-  set_target_properties(${name} PROPERTIES PREFIX "")
+  # The file is named after the plugin on every system, without a "lib" in front, and ends as a
+  # dynamic library of the system ends. CMake would end a module in ".so" on macOS.
+  set_target_properties(${name} PROPERTIES PREFIX "" SUFFIX "${CMAKE_SHARED_LIBRARY_SUFFIX}")
+  # The file is at the top of the build folder with every generator, so that the engine finds
+  # the plugin of a linked project. The expression keeps a generator with more than one
+  # configuration from adding a folder such as Release.
+  set_target_properties(${name} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}>")
   # Nothing but the six functions is visible from outside, the linked-in runtime included:
   # two plugins in one process must each use their own.
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
