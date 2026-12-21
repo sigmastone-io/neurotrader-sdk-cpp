@@ -1,4 +1,6 @@
 build/
+build-*/
+installed/
 out/
 CMakeUserPresets.json
 .vs/

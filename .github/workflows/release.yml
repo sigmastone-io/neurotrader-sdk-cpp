@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 Sigmastone OÜ
+# SPDX-License-Identifier: MPL-2.0
+
+name: Release
+
+# A tag such as v0.1.0 makes the release archive, builds a project from it, and prepares a
+# release that carries the archive and its checksum. The release is a draft: publishing it is
+# a person's decision.
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: [ self-hosted, Linux, X64 ]
+    container: ubuntu:22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+    - name: Install the tools
+      run: |
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          ca-certificates cmake g++ git make
+    - uses: actions/checkout@v7
+    - name: Hold the tag to the version of the project
+      id: version
+      run: |
+        set -eu
+        version="${GITHUB_REF_NAME#v}"
+        project="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt)"
+        case "$version" in
+          "$project"|"$project"-*) ;;
+          *) echo "The tag says $version and CMakeLists.txt says $project"; exit 1 ;;
+        esac
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Make the archive
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        set -eu
+        git config --global --add safe.directory "$PWD"
+        mkdir dist
+        git archive --format=tar.gz --prefix="neurotrader-sdk-cpp-$VERSION/" \
+          -o "dist/neurotrader-sdk-cpp-$VERSION.tar.gz" HEAD
+        cd dist
+        sha256sum "neurotrader-sdk-cpp-$VERSION.tar.gz" > "neurotrader-sdk-cpp-$VERSION.tar.gz.sha256"
+        cat "neurotrader-sdk-cpp-$VERSION.tar.gz.sha256"
+    - name: Build a project from the archive
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        cmake -S tests/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release \
+          -DNEUROTRADER_SDK_ARCHIVE="$PWD/dist/neurotrader-sdk-cpp-$VERSION.tar.gz"
+        cmake --build build-consumer
+    - uses: actions/upload-artifact@v4
+      with:
+        name: archive
+        path: dist/
+        if-no-files-found: error
+
+  release:
+    needs: archive
+    runs-on: [ self-hosted, Linux, X64 ]
+    permissions:
+      contents: write   # `gh release create`
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: archive
+        path: dist
+    - name: Prepare the release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.ref_name }}
+        VERSION: ${{ needs.archive.outputs.version }}
+      run: |
+        set -euo pipefail
+        hash="$(cut -d' ' -f1 "dist/neurotrader-sdk-cpp-$VERSION.tar.gz.sha256")"
+        url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/neurotrader-sdk-cpp-$VERSION.tar.gz"
+        {
+          echo 'To use this release in a CMake project:'
+          echo
+          echo '```cmake'
+          echo 'include(FetchContent)'
+          echo 'FetchContent_Declare('
+          echo '  neurotrader_sdk'
+          echo "  URL $url"
+          echo "  URL_HASH SHA256=$hash)"
+          echo 'FetchContent_MakeAvailable(neurotrader_sdk)'
+          echo '```'
+        } > notes.md
+        flags=(--draft --title "$TAG" --notes-file notes.md)
+        if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+        gh release create "$TAG" "${flags[@]}" --repo "$GITHUB_REPOSITORY" dist/*

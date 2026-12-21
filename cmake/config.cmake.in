@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Sigmastone OÜ
+# SPDX-License-Identifier: MPL-2.0
+
+# What `find_package(neurotrader_sdk)` reads: the library `neurotrader::sdk`, and the functions
+# `neurotrader_add_plugin` and `neurotrader_add_program`.
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+include("${CMAKE_CURRENT_LIST_DIR}/neurotrader_sdk-targets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/plugin.cmake")
+
+check_required_components(neurotrader_sdk)

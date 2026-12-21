@@ -3,3 +3,10 @@
 # Recorded payloads, compared byte for byte.
 tests/frames/*.bin binary
 tests/frames/*.json text eol=lf
+
+# What the release archive leaves out: `git archive` makes it, and a project that fetches it
+# needs neither the tests nor the workflows.
+/.github export-ignore
+/tests export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore

@@ -77,17 +77,28 @@ both forms.
 
 ## A plugin
 
-A plugin is a dynamic library. In CMake, the SDK is a subdirectory of the plugin's project,
-and one function makes the library:
+A plugin is a dynamic library. In CMake, the project fetches the SDK, and one function makes
+the library:
 
 ```cmake
 cmake_minimum_required(VERSION 3.22)
 project(my_strategies LANGUAGES CXX)
 
-add_subdirectory(neurotrader-sdk-cpp)
+include(FetchContent)
+FetchContent_Declare(
+  neurotrader_sdk
+  URL https://github.com/sigmastone-io/neurotrader-sdk-cpp/releases/download/v0.1.0/neurotrader-sdk-cpp-0.1.0.tar.gz
+  URL_HASH SHA256=<the checksum that the release states>)
+FetchContent_MakeAvailable(neurotrader_sdk)
 
 neurotrader_add_plugin(my_strategies dip.cpp)
 ```
+
+Every release carries a source archive and its checksum, and the notes of the release give
+these lines with both filled in. The SDK is compiled together with the plugin, by the same
+compiler and with the same settings, so there is no binary of the SDK to match. Until the
+first release, clone the repository beside the project and use
+`add_subdirectory(neurotrader-sdk-cpp)` in place of the four lines that fetch.
 
 `neurotrader_add_plugin` names the plugin after its target, links the C++ runtime into the
 library, and shows nothing of it but the six functions that Neurotrader calls. The library
@@ -150,6 +161,20 @@ against a checksum.
 On Windows, Visual Studio does not put its CMake on the path. Run the commands in a
 "Developer PowerShell for VS", or open the folder in Visual Studio.
 
+## Install
+
+A project of an author's does not need an installed SDK: it fetches the sources, as above.
+The install rules are for whoever packages the SDK for a system.
+
+```bash
+cmake --install build --prefix /usr/local
+```
+
+A project then finds the SDK with `find_package(neurotrader_sdk CONFIG REQUIRED)`, and has
+`neurotrader::sdk`, `neurotrader_add_plugin` and `neurotrader_add_program` as it has them after
+fetching. What is installed is the library as that build compiled it, so the project has to
+use the same compiler, and on Windows the same configuration, Release or Debug.
+
 ## Code style
 
 The sources are formatted with clang-format 22, in the LLVM style with lines of up to 100
@@ -175,8 +200,9 @@ Functions, variables and namespaces are written in `snake_case`, and types in `P
 | `examples/` | Example algorithms |
 | `tests/` | The tests |
 | `tests/frames/` | Frames recorded by the Rust SDK, which the tests compare against |
+| `tests/consumer/` | A small project that uses the SDK from outside, which CI builds |
 | `src/third_party/` | Code of another project that only the sources use |
-| `cmake/` | `neurotrader_add_plugin`, `neurotrader_add_program` and the formatting targets |
+| `cmake/` | `neurotrader_add_plugin`, `neurotrader_add_program`, the install rules and the formatting targets |
 
 ## Licence
 

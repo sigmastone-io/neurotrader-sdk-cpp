@@ -28,6 +28,18 @@ jobs:
     - run: cmake --build build --target format-check
     - run: cmake --build build
     - run: ctest --test-dir build --output-on-failure
+    # The two ways to use the SDK from outside: the release archive, and an installed SDK.
+    - name: Build a project from the release archive
+      run: |
+        git config --global --add safe.directory "$PWD"
+        git archive --format=tar.gz --prefix=neurotrader-sdk-cpp/ -o /tmp/sdk.tar.gz HEAD
+        cmake -S tests/consumer -B build-archive -DCMAKE_BUILD_TYPE=Release -DNEUROTRADER_SDK_ARCHIVE=/tmp/sdk.tar.gz
+        cmake --build build-archive
+    - name: Build a project from an installed SDK
+      run: |
+        cmake --install build --prefix "$PWD/installed"
+        cmake -S tests/consumer -B build-installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/installed"
+        cmake --build build-installed
 
   windows:
     runs-on: [ self-hosted, Windows, X64 ]
@@ -47,6 +59,14 @@ jobs:
     - run: cmake -S . -B build -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
     - run: cmake --build build --config Release
     - run: ctest --test-dir build -C Release --output-on-failure
+    - name: Build a project from an installed SDK
+      shell: pwsh
+      run: |
+        cmake --install build --config Release --prefix "$PWD/installed"
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        cmake -S tests/consumer -B build-installed "-DCMAKE_PREFIX_PATH=$PWD/installed"
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        cmake --build build-installed --config Release
 
   macos:
     runs-on: [ self-hosted, macOS, ARM64 ]
@@ -55,3 +75,8 @@ jobs:
     - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
     - run: cmake --build build
     - run: ctest --test-dir build --output-on-failure
+    - name: Build a project from an installed SDK
+      run: |
+        cmake --install build --prefix "$PWD/installed"
+        cmake -S tests/consumer -B build-installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/installed"
+        cmake --build build-installed

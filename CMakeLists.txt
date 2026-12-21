@@ -11,9 +11,11 @@ project(
   LANGUAGES CXX)
 
 # The tests, the examples and the formatting targets are for work on the SDK itself. A project
-# that fetches the SDK gets the library and `neurotrader_add_plugin`, and nothing else.
+# that fetches the SDK gets the library and the functions that make a plugin and a program,
+# and nothing else.
 option(NEUROTRADER_SDK_BUILD_TESTS "Build the tests of the SDK" ${PROJECT_IS_TOP_LEVEL})
 option(NEUROTRADER_SDK_BUILD_EXAMPLES "Build the examples of the SDK" ${PROJECT_IS_TOP_LEVEL})
+option(NEUROTRADER_SDK_INSTALL "Add the install rules of the SDK" ${PROJECT_IS_TOP_LEVEL})
 option(NEUROTRADER_SDK_WARNINGS_AS_ERRORS "Fail the build of the SDK on a warning" OFF)
 
 include(cmake/plugin.cmake)
@@ -37,13 +39,17 @@ add_library(
   src/wire.cpp)
 add_library(neurotrader::sdk ALIAS neurotrader_sdk)
 target_compile_features(neurotrader_sdk PUBLIC cxx_std_20)
-target_include_directories(neurotrader_sdk
-                           PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+target_include_directories(
+  neurotrader_sdk PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                         $<INSTALL_INTERFACE:include>)
+# So that an installed SDK is `neurotrader::sdk` as well.
+set_target_properties(neurotrader_sdk PROPERTIES EXPORT_NAME sdk)
 target_compile_definitions(neurotrader_sdk PRIVATE NEUROTRADER_SDK_VERSION="${PROJECT_VERSION}")
 
 # The servers of the standalone form need threads and sockets. A plugin links the same library
 # and takes none of it, because nothing in a plugin refers to the servers.
-target_include_directories(neurotrader_sdk SYSTEM PRIVATE src/third_party)
+target_include_directories(neurotrader_sdk SYSTEM PRIVATE
+                           ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party)
 find_package(Threads REQUIRED)
 target_link_libraries(neurotrader_sdk PUBLIC Threads::Threads)
 if(WIN32)
@@ -60,11 +66,16 @@ if(PROJECT_IS_TOP_LEVEL)
   include(cmake/format.cmake)
 endif()
 
+if(NEUROTRADER_SDK_INSTALL)
+  include(cmake/install.cmake)
+endif()
+
 if(NEUROTRADER_SDK_BUILD_EXAMPLES)
   add_subdirectory(examples/crossover)
 endif()
 
-if(NEUROTRADER_SDK_BUILD_TESTS)
+# The release archive carries no tests.
+if(NEUROTRADER_SDK_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt)
   enable_testing()
   add_subdirectory(tests)
 endif()
