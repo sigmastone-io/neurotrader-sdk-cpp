@@ -28,9 +28,12 @@ add_library(
   src/log.cpp
   src/parameters.cpp
   src/plugin.cpp
+  src/program.cpp
+  src/shared.cpp
   src/slots.cpp
   src/step.cpp
-  src/trading.cpp)
+  src/trading.cpp
+  src/wire.cpp)
 add_library(neurotrader::sdk ALIAS neurotrader_sdk)
 target_compile_features(neurotrader_sdk PUBLIC cxx_std_20)
 target_include_directories(neurotrader_sdk

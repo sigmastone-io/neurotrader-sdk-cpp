@@ -18,6 +18,7 @@
 #include "convert.hpp"
 #include "log_sink.hpp"
 #include "neurotrader/abi/frame.hpp"
+#include "shared.hpp"
 
 namespace neurotrader::plugin {
 
@@ -79,47 +80,9 @@ Json parse(std::string_view payload, const char *what) {
   }
 }
 
-std::optional<AssetClass> asset_class(const Json &wire, const char *field) {
-  const auto found = wire.find(field);
-  if (found == wire.end() || !found->is_string()) {
-    return std::nullopt;
-  }
-  const auto &word = found->get_ref<const std::string &>();
-  if (word == "fiat") {
-    return AssetClass::fiat;
-  }
-  if (word == "crypto") {
-    return AssetClass::crypto;
-  }
-  if (word == "stock") {
-    return AssetClass::stock;
-  }
-  if (word == "etf") {
-    return AssetClass::etf;
-  }
-  if (word == "fund") {
-    return AssetClass::fund;
-  }
-  // A class that a later engine adds is one this SDK cannot name.
-  return std::nullopt;
-}
-
 std::vector<Ticker> tickers_of(const Json &wire) {
   try {
-    std::vector<Ticker> tickers;
-    for (const auto &entry : wire) {
-      Ticker ticker;
-      ticker.id = Id::parse(entry.at("id").get<std::string>());
-      ticker.symbol = entry.at("symbol").get<std::string>();
-      ticker.base = Id::parse(entry.at("base").get<std::string>());
-      ticker.quote = Id::parse(entry.at("quote").get<std::string>());
-      const auto &market = entry.at("market");
-      ticker.market = market.is_string() ? market.get<std::string>() : market.dump();
-      ticker.base_class = asset_class(entry, "base_class");
-      ticker.quote_class = asset_class(entry, "quote_class");
-      tickers.push_back(std::move(ticker));
-    }
-    return tickers;
+    return detail::tickers_from_json(wire);
   } catch (const Json::exception &error) {
     throw InvalidInput(std::string("the tickers cannot be read: ") + error.what());
   } catch (const std::invalid_argument &error) {
@@ -176,7 +139,7 @@ public:
       return write_out(document ? compact(*document) : std::string(), out, capacity, out_len);
     }
     case Method::store_state: {
-      const Json state = capture();
+      const Json state = detail::capture_state(algorithm());
       return write_out(state.empty() ? std::string() : compact(state), out, capacity, out_len);
     }
     case Method::restore_state:
@@ -217,13 +180,8 @@ private:
     return *algorithm_;
   }
 
-  // The tickers as the author's member functions get them.
   std::vector<Ticker> arranged(std::vector<Ticker> tickers) const {
-    const auto &slots = entry_.definition.slots;
-    if (slots.empty()) {
-      return tickers;
-    }
-    return assign_slots(entry_.definition.name, slots, tickers);
+    return detail::arranged(entry_.definition, std::move(tickers));
   }
 
   void setup(std::string_view input) {
@@ -292,40 +250,9 @@ private:
     abi::encode_reply(records_, {}, reply_.bytes());
   }
 
-  // What a pause keeps: the author's state, and the position of the generator if it was used.
-  Json capture() {
-    Json state = Json::object();
-    Json own = algorithm().store_state();
-    if (!own.is_null()) {
-      state["state"] = std::move(own);
-    }
-    if (const auto position = algorithm().random_state()) {
-      state["random"] = *position;
-    }
-    return state;
-  }
-
   void restore(std::string_view input) {
-    if (input.empty()) {
-      return;
-    }
-    const Json state = parse(input, "the saved state");
-    if (state.is_null()) {
-      return;
-    }
-    const bool ours = state.is_object() && !state.empty() &&
-                      state.size() == state.count("state") + state.count("random");
-    if (!ours) {
-      throw Refusal("the saved state was not written by this SDK");
-    }
-    if (const auto position = state.find("random"); position != state.end()) {
-      if (!position->is_number_unsigned()) {
-        throw Refusal("the saved position of the random generator cannot be read");
-      }
-      algorithm().random().set_state(position->get<std::uint64_t>());
-    }
-    if (const auto own = state.find("state"); own != state.end()) {
-      algorithm().restore_state(*own);
+    if (!input.empty()) {
+      detail::restore_state(algorithm(), parse(input, "the saved state"));
     }
   }
 

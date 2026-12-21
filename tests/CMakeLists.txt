@@ -21,6 +21,7 @@ add_executable(
   indicators.cpp
   parameters.cpp
   plugin.cpp
+  program.cpp
   slots.cpp
   trading.cpp)
 target_link_libraries(neurotrader_sdk_tests PRIVATE neurotrader::sdk)
