@@ -24,6 +24,7 @@ add_executable(
   plugin.cpp
   program.cpp
   rules.cpp
+  rules_reference.cpp
   server.cpp
   slots.cpp
   trading.cpp)

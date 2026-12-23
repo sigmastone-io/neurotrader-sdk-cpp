@@ -106,19 +106,21 @@ std::optional<Decimal> orderable(const InstrumentRules &rules, const abi::Decima
   }
   if (rules.notional_min) {
     const auto least = amount_of("notional_min", *rules.notional_min);
-    if (detail::is_positive(least) || detail::is_negative(price)) {
-      // Compared as whole numbers, because the exact product can have more places than an
-      // amount.
-      if (!detail::is_positive(price)) {
-        return std::nullopt;
-      }
-      const Whole cost =
-          Whole(quantity).times(Whole(price)).times_power_of_ten(detail::places_of(least));
-      const Whole needed =
-          Whole(least).times_power_of_ten(detail::places_of(quantity) + detail::places_of(price));
-      if (cost.compare(needed) < 0) {
-        return std::nullopt;
-      }
+    // Compared as whole numbers, because the exact product can have more places than an
+    // amount. The numbers have no sign, so the signs decide first: the quantity is above zero
+    // here, and the product has the sign of the price.
+    const Whole cost =
+        Whole(quantity).times(Whole(price)).times_power_of_ten(detail::places_of(least));
+    const Whole needed =
+        Whole(least).times_power_of_ten(detail::places_of(quantity) + detail::places_of(price));
+    const bool cost_below_zero = detail::is_negative(price);
+    const bool needed_below_zero = detail::is_negative(least);
+    const bool below =
+        cost_below_zero != needed_below_zero
+            ? cost_below_zero
+            : (cost_below_zero ? cost.compare(needed) > 0 : cost.compare(needed) < 0);
+    if (below) {
+      return std::nullopt;
     }
   }
   return decimal_of(quantity);
