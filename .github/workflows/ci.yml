@@ -21,13 +21,19 @@ jobs:
       run: |
         apt-get update
         DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-          ca-certificates cmake g++ git make python3-pip
+          ca-certificates clang cmake g++ git make python3-pip
         pip3 install "clang-format==22.1.*"
     - uses: actions/checkout@v7
     - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
     - run: cmake --build build --target format-check
     - run: cmake --build build
     - run: ctest --test-dir build --output-on-failure
+    - name: Build and test with Clang
+      run: |
+        clang++ --version
+        cmake -S . -B build-clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
+        cmake --build build-clang
+        ctest --test-dir build-clang --output-on-failure
     # The two ways to use the SDK from outside: the release archive, and an installed SDK.
     - name: Build a project from the release archive
       run: |
@@ -72,6 +78,16 @@ jobs:
     runs-on: [ self-hosted, macOS, ARM64 ]
     steps:
     - uses: actions/checkout@v7
+    # The machine has Apple's Command Line Tools and no CMake, so the job brings its own and
+    # leaves nothing behind: the runner empties its temporary folder.
+    - name: Find CMake
+      run: |
+        clang++ --version
+        if ! command -v cmake > /dev/null; then
+          python3 -m venv "$RUNNER_TEMP/cmake"
+          "$RUNNER_TEMP/cmake/bin/pip" install --quiet "cmake==3.31.*"
+          echo "$RUNNER_TEMP/cmake/bin" >> "$GITHUB_PATH"
+        fi
     - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNEUROTRADER_SDK_WARNINGS_AS_ERRORS=ON
     - run: cmake --build build
     - run: ctest --test-dir build --output-on-failure

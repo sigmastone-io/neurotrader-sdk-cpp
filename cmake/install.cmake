@@ -40,6 +40,10 @@ install(
   DESTINATION ${licence_dir}
   RENAME nlohmann-json.LICENSE.MIT)
 install(
+  FILES include/neurotrader/third_party/boost-decimal/LICENSE_1_0.txt
+  DESTINATION ${licence_dir}
+  RENAME boost-decimal.LICENSE_1_0.txt)
+install(
   FILES src/third_party/httplib/LICENSE
   DESTINATION ${licence_dir}
   RENAME cpp-httplib.LICENSE)
