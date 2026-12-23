@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "neurotrader/abi/record.hpp"
+#include "neurotrader/decimal.hpp"
 #include "neurotrader/id.hpp"
 #include "neurotrader/market.hpp"
 
@@ -31,27 +32,27 @@ enum class OrderStatus {
 enum class OrderKind { market, limit, stop_market, stop_limit, take_profit, stop_loss };
 
 // The type of an order, with the prices it needs. The functions below make one, and each
-// throws `std::invalid_argument` for a price that is not a finite number above zero.
+// throws `std::invalid_argument` for a price that is not an amount above zero.
 struct OrderType {
   OrderKind kind = OrderKind::market;
   // The stop or trigger price, for the kinds that have one.
-  std::optional<double> trigger_price;
+  std::optional<Decimal> trigger_price = std::nullopt;
   // The limit price, for the kinds that have one.
-  std::optional<double> limit_price;
+  std::optional<Decimal> limit_price = std::nullopt;
 };
 
 // Trades at once, at whatever price there is.
 OrderType market() noexcept;
 // Trades at `price` or better.
-OrderType limit(double price);
+OrderType limit(const Decimal &price);
 // Becomes a market order once the price reaches `stop_price`.
-OrderType stop_market(double stop_price);
+OrderType stop_market(const Decimal &stop_price);
 // Becomes a limit order at `limit_price` once the price reaches `stop_price`.
-OrderType stop_limit(double stop_price, double limit_price);
+OrderType stop_limit(const Decimal &stop_price, const Decimal &limit_price);
 // Closes a position at a gain once the price reaches `trigger_price`.
-OrderType take_profit(double trigger_price);
+OrderType take_profit(const Decimal &trigger_price);
 // Closes a position at a loss once the price reaches `trigger_price`.
-OrderType stop_loss(double trigger_price);
+OrderType stop_loss(const Decimal &trigger_price);
 
 enum class TimeInForceKind {
   good_till_canceled,
@@ -81,7 +82,8 @@ inline TimeInForce good_till_date(Time until) noexcept {
 
 // An order the algorithm has outstanding, as the broker reports it.
 //
-// `filled_quantity`, `filled_notional` and `fees` are the sums of its executions so far.
+// `filled_quantity`, `filled_notional` and `fees` are the exact sums of its executions so far.
+// The order is filled once `filled_quantity` equals `quantity`.
 struct Order {
   Id id;
   // Set when the broker made the order itself, as it does when a stop fires. It then names
@@ -91,28 +93,22 @@ struct Order {
   Id ticker;
   Side side = Side::buy;
   OrderType order_type;
-  double quantity = 0.0;
+  Decimal quantity{};
   OrderStatus status = OrderStatus::pending;
   TimeInForce time_in_force;
   Time created_at;
   Time updated_at;
-  double filled_quantity = 0.0;
-  double filled_notional = 0.0;
-  double fees = 0.0;
+  Decimal filled_quantity{};
+  Decimal filled_notional{};
+  Decimal fees{};
   double leverage = 1.0;
 
   // What is left to trade.
-  double remaining_quantity() const noexcept {
-    return quantity > filled_quantity ? quantity - filled_quantity : 0.0;
-  }
+  Decimal remaining_quantity() const;
 
-  // The average price of everything that traded, or nothing if nothing did.
-  std::optional<double> average_fill_price() const noexcept {
-    if (filled_quantity > 0.0) {
-      return filled_notional / filled_quantity;
-    }
-    return std::nullopt;
-  }
+  // The average price of everything that traded, or nothing if nothing did. An average need not
+  // lie on a tick, so it is a double.
+  std::optional<double> average_fill_price() const;
 };
 
 // One execution of one of the algorithm's orders.
@@ -123,29 +119,32 @@ struct Fill {
   std::optional<Id> parent_id;
   Id ticker;
   Side side = Side::buy;
-  double price = 0.0;
-  double quantity = 0.0;
-  double fee = 0.0;
+  Decimal price{};
+  Decimal quantity{};
+  Decimal fee{};
   Id fee_asset;
   Time time;
+
+  // The exact price times quantity.
+  Decimal notional() const;
 };
 
 // How much of one asset the account has.
 //
 // The broker holds `frozen` against orders that rest in the book. Only `free` can be spent.
 struct Holding {
-  double free = 0.0;
-  double frozen = 0.0;
+  Decimal free{};
+  Decimal frozen{};
 
-  double total() const noexcept { return free + frozen; }
+  Decimal total() const;
 };
 
 // What is owed in one asset.
 struct Liability {
-  double borrowed = 0.0;
-  double interest = 0.0;
+  Decimal borrowed{};
+  Decimal interest{};
 
-  double total() const noexcept { return borrowed + interest; }
+  Decimal total() const;
 };
 
 // What a margin account offers, and the margin levels at which the broker acts.
@@ -155,21 +154,24 @@ struct MarginTerms {
   double margin_call_level = 0.0;
   double normal_level = 0.0;
   double liquidation_level = 0.0;
+
+  // Whether an order may ask for `leverage`. It may always ask for 1, which borrows nothing.
+  bool offers(double leverage) const noexcept;
 };
 
 // Cash split by settlement, on an account whose trades do not settle at once.
 struct Settlement {
   // Cash that may be spent.
-  double settled = 0.0;
+  Decimal settled{};
   // Proceeds that have not settled yet.
-  double unsettled = 0.0;
+  Decimal unsettled{};
 };
 
 // The account beyond its balances, valued in the primary quote asset of the run.
 struct Account {
-  double assets = 0.0;
-  double liabilities = 0.0;
-  double equity = 0.0;
+  Decimal assets{};
+  Decimal liabilities{};
+  Decimal equity{};
   // Assets over liabilities. Empty while nothing is owed.
   std::optional<double> margin_level;
   bool margin_call = false;
@@ -183,6 +185,13 @@ struct Account {
 
   // What is owed in one asset. An asset in which nothing is owed is a zero.
   Liability borrowing(const Id &asset) const noexcept;
+
+  // How much more the account can borrow with an order at `leverage`, in the primary quote
+  // asset of the run.
+  //
+  // A loan is accepted while the liabilities stay within `equity * (leverage - 1)`. Zero on a
+  // spot account, for a leverage that is not on offer, and while equity is not above zero.
+  Decimal borrowing_capacity(double leverage) const;
 };
 
 // What goes with an order beyond its type.
@@ -208,7 +217,7 @@ public:
   Id ticker() const noexcept { return Id(record_.ticker); }
 
 private:
-  friend Action submit(const Id &, Side, double, const OrderType &, const OrderOptions &);
+  friend Action submit(const Id &, Side, const Decimal &, const OrderType &, const OrderOptions &);
   friend Action cancel(const Id &) noexcept;
   friend Action close(const Id &) noexcept;
 
@@ -218,22 +227,22 @@ private:
 };
 
 // An order on the ticker with this id. Throws `std::invalid_argument` for a quantity that is
-// not a finite number above zero, and for a leverage below 1.
+// not an amount above zero, and for a leverage below 1.
 //
 // The engine gives the order its id, so the algorithm learns it from the open orders of the
 // next step, or from a fill.
-Action submit(const Id &ticker, Side side, double quantity, const OrderType &order_type = {},
-              const OrderOptions &options = {});
+Action submit(const Id &ticker, Side side, const Decimal &quantity,
+              const OrderType &order_type = {}, const OrderOptions &options = {});
 
 // An order to buy `quantity` units of the ticker's base asset, at market unless `order_type`
 // says otherwise.
-inline Action buy(const Ticker &ticker, double quantity, const OrderType &order_type = {},
+inline Action buy(const Ticker &ticker, const Decimal &quantity, const OrderType &order_type = {},
                   const OrderOptions &options = {}) {
   return submit(ticker.id, Side::buy, quantity, order_type, options);
 }
 
 // The same as `buy`, for an order that sells.
-inline Action sell(const Ticker &ticker, double quantity, const OrderType &order_type = {},
+inline Action sell(const Ticker &ticker, const Decimal &quantity, const OrderType &order_type = {},
                    const OrderOptions &options = {}) {
   return submit(ticker.id, Side::sell, quantity, order_type, options);
 }

@@ -41,7 +41,7 @@ public:
 
   explicit Crossover(const nt::Parameters &parameters)
       : fast_(parameters.get<int>("fast")), slow_(parameters.get<int>("slow")),
-        share_(parameters.get<double>("share")) {
+        share_(nt::from_f64(parameters.get<double>("share"))) {
     if (fast_ >= slow_) {
       throw nt::Refusal("fast must be shorter than slow");
     }
@@ -57,7 +57,14 @@ public:
     return {nt::sma("fast", fast_), nt::sma("slow", slow_)};
   }
 
-  void setup(std::span<const nt::Ticker> tickers) override { ticker_ = tickers.front(); }
+  void setup(std::span<const nt::Ticker> tickers) override {
+    ticker_ = tickers.front();
+    // Neurotrader holds an amount to eight decimal places where the venue published no step.
+    sizes_ = rules(ticker_);
+    if (!sizes_.quantity_step) {
+      sizes_.quantity_step = nt::Decimal(1, -8);
+    }
+  }
 
   std::vector<nt::Action> step(const nt::Step &step) override {
     const auto candle = step.candle(ticker_);
@@ -71,15 +78,20 @@ public:
     if (!before || *before == above || !step.open_orders().empty()) {
       return {};
     }
+    // Each quantity is on the step of the venue, and empty where the order would be too small
+    // for it.
     if (above) {
-      const double quantity = step.holding(ticker_.quote).free * share_ / candle->close;
-      if (quantity > 0.0) {
+      const nt::Decimal cash = step.holding(ticker_.quote).free * share_;
+      if (const auto quantity = sizes_.affordable(cash, candle->close)) {
         log().info("the fast average crossed above the slow one, buying");
-        return {nt::buy(ticker_, quantity)};
+        return {nt::buy(ticker_, *quantity)};
       }
-    } else if (const double held = step.holding(ticker_.base).free; held > 0.0) {
-      log().info("the fast average crossed below the slow one, selling");
-      return {nt::sell(ticker_, held)};
+    } else {
+      const nt::Decimal held = step.holding(ticker_.base).free;
+      if (const auto quantity = sizes_.sellable(held, candle->close)) {
+        log().info("the fast average crossed below the slow one, selling");
+        return {nt::sell(ticker_, *quantity)};
+      }
     }
     return {};
   }
@@ -97,7 +109,8 @@ public:
 private:
   int fast_;
   int slow_;
-  double share_;
+  nt::Decimal share_;
   nt::Ticker ticker_;
+  nt::InstrumentRules sizes_;
   std::optional<bool> above_;
 };

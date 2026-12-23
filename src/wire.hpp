@@ -7,7 +7,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,7 +34,7 @@ struct StepData {
   std::vector<abi::Candle> candles;
   std::vector<abi::Holding> holdings;
   std::vector<abi::OrderView> orders;
-  std::optional<abi::Account> account;
+  abi::Account account{};
   std::vector<abi::Liability> liabilities;
   std::vector<double> indicators;
   SeriesIndex series;

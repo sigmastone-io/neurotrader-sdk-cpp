@@ -23,6 +23,8 @@
 
 #include "neurotrader.hpp"
 
+#include "convert.hpp"
+
 namespace nt = neurotrader;
 namespace abi = neurotrader::abi;
 using nt::plugin::Method;
@@ -53,7 +55,8 @@ public:
   }
 
   explicit Probe(const nt::Parameters &parameters)
-      : quantity_(parameters.get<double>("quantity")), mode_(parameters.get<std::string>("mode")) {}
+      : quantity_(nt::from_f64(parameters.get<double>("quantity"))),
+        mode_(parameters.get<std::string>("mode")) {}
 
   void validate(std::span<const nt::Ticker> tickers) override {
     if (tickers.size() != 1) {
@@ -74,7 +77,7 @@ public:
     if (mode_ == "stray") {
       nt::Ticker other = ticker_;
       other.id = nt::Id::parse(btc_id);
-      return {nt::buy(other, 1.0)};
+      return {nt::buy(other, nt::Decimal(1))};
     }
     if (mode_ == "many") {
       return std::vector<nt::Action>(40, nt::buy(ticker_, quantity_));
@@ -85,11 +88,14 @@ public:
     }
     const auto fast = step.indicator("fast");
     const auto candle = step.candle(ticker_);
-    if (fast && candle && candle->close > *fast) {
+    if (fast && candle && candle->close_f64 > *fast) {
       // Everything the step was told goes into the order, where the test can read it.
-      const double told = static_cast<double>(step.fills().size()) +
-                          step.holding(ticker_.quote).free / 1000.0 + step.account().equity;
-      actions.push_back(nt::buy(ticker_, quantity_ + told, nt::limit(candle->close)));
+      const nt::Decimal told = nt::Decimal(step.fills().size()) +
+                               step.holding(ticker_.quote).free * nt::Decimal(1, -3) +
+                               step.account().equity;
+      actions.push_back(
+          nt::buy(ticker_, quantity_ + told,
+                  nt::limit(rules(ticker_).price(candle->close, nt::Rounding::down))));
     }
     return actions;
   }
@@ -102,7 +108,7 @@ public:
   }
 
 private:
-  double quantity_;
+  nt::Decimal quantity_;
   std::string mode_;
   nt::Ticker ticker_;
   int steps_ = 0;
@@ -196,8 +202,10 @@ std::string tickers_json() {
 }
 
 std::string setup_json() {
-  return nt::Json{{"tickers", nt::Json::parse(tickers_json())},
-                  {"series", {{{"column", "fast"}, {"name", "fast"}, {"ticker", nullptr}}}}}
+  return nt::Json{
+      {"tickers", nt::Json::parse(tickers_json())},
+      {"rules", {{btceur_id, {{"price_tick", "0.05"}, {"notional_applies_to_market", false}}}}},
+      {"series", {{{"column", "fast"}, {"name", "fast"}, {"ticker", nullptr}}}}}
       .dump();
 }
 
@@ -206,16 +214,17 @@ std::string setup_json() {
 abi::AlignedBuffer step_request(double close, double fast, std::size_t indicators = 1) {
   abi::Candle candle{};
   candle.ticker = nt::Id::parse(btceur_id).bytes();
-  candle.close = close;
+  candle.close = nt::detail::amount_of("close", nt::from_f64(close));
+  candle.close_f64 = close;
   abi::Holding holding{};
   holding.asset = nt::Id::parse(eur_id).bytes();
-  holding.free = 500.0;
+  holding.free = {2U << 16U, 50000, 0, 0};
   abi::OrderView order{};
   order.id = nt::Id::parse("40000000-0000-4000-8000-000000000009").bytes();
   order.ticker = candle.ticker;
-  order.trigger_price = order.limit_price = std::numeric_limits<double>::quiet_NaN();
+  order.trigger_price = order.limit_price = abi::absent;
   abi::Account account{};
-  account.equity = 2.0;
+  account.equity = {0, 2, 0, 0};
   account.margin_level = std::numeric_limits<double>::infinity();
 
   const std::vector<double> values(indicators, fast);
@@ -261,7 +270,7 @@ void log_sink(std::uint32_t level, const std::uint8_t *target, std::size_t targe
 
 } // namespace
 
-TEST_CASE("the library says which boundary it speaks") { CHECK(nt_abi_version() == 2); }
+TEST_CASE("the library says which boundary it speaks") { CHECK(nt_abi_version() == 3); }
 
 TEST_CASE("the manifest lists the algorithms, and reports its length to a buffer too small") {
   std::size_t length = 0;
@@ -274,7 +283,7 @@ TEST_CASE("the manifest lists the algorithms, and reports its length to a buffer
   REQUIRE(nt_manifest(out.data(), out.size(), &length) == code(Status::ok));
   const auto manifest = nt::Json::parse(out.begin(), out.end());
   CHECK(manifest["name"] == "sdk-tests");
-  CHECK(manifest["abi_version"] == 2);
+  CHECK(manifest["abi_version"] == 3);
   CHECK(manifest["sdk_version"].is_string());
   REQUIRE(manifest["algorithms"].size() == 3);
 
@@ -384,20 +393,21 @@ TEST_CASE("a step reads the records and answers with actions") {
   CHECK(call(handle, fills_method, fills.bytes()).status == code(Status::ok));
   CHECK(call(handle, fills_method, fills.bytes()).status == code(Status::ok));
 
-  answer = step(handle, step_request(100.0, 90.0));
+  answer = step(handle, step_request(100.07, 90.0));
   REQUIRE(answer.status == code(Status::ok));
   actions = actions_of(answer.payload);
   REQUIRE(actions.size() == 2);
   CHECK(actions[1].kind == abi::tag::action_submit);
   CHECK(actions[1].order_type == abi::tag::type_limit);
-  CHECK(actions[1].limit_price == 100.0);
+  // The close of 100.07 on the tick of 0.05 that `setup` brought.
+  CHECK(actions[1].limit_price == abi::Decimal{2U << 16U, 10005, 0, 0});
   CHECK(nt::Id(actions[1].ticker).to_string() == btceur_id);
   // quantity 1, two fills, 500 free of the quote asset, equity 2.
-  CHECK(actions[1].quantity == doctest::Approx(1.0 + 2.0 + 0.5 + 2.0));
+  CHECK(nt::detail::decimal_of(actions[1].quantity) == nt::Decimal("5.5"));
 
   // The fills were that step's alone.
   actions = actions_of(step(handle, step_request(100.0, 90.0)).payload);
-  CHECK(actions[1].quantity == doctest::Approx(1.0 + 0.0 + 0.5 + 2.0));
+  CHECK(nt::detail::decimal_of(actions[1].quantity) == nt::Decimal("3.5"));
   CHECK(nt_instance_free(handle) == code(Status::ok));
 }
 
@@ -423,6 +433,39 @@ TEST_CASE("a step that does not match what setup listed is refused as input") {
   const std::array<std::uint64_t, 1> short_frame{};
   CHECK(call(handle, 3, std::as_bytes(std::span(short_frame))).status ==
         code(Status::invalid_input));
+  CHECK(nt_instance_free(handle) == code(Status::ok));
+}
+
+TEST_CASE("a record that holds no amount is refused as input, before the algorithm runs") {
+  const auto handle = ready();
+  auto request = step_request(100.0, 90.0);
+  const auto close = sizeof(abi::StepRequestHeader) + offsetof(abi::Candle, close);
+  const auto refused = [&](abi::Decimal amount) {
+    std::memcpy(request.bytes().data() + close, &amount, sizeof(amount));
+    return step(handle, request);
+  };
+  // No price, a place too many, and a bit that means nothing.
+  for (const auto &amount :
+       {abi::absent, abi::Decimal{29U << 16U, 1, 0, 0}, abi::Decimal{1, 1, 0, 0}}) {
+    const auto answer = refused(amount);
+    CHECK(answer.status == code(Status::invalid_input));
+    CHECK(answer.payload == "the close of a candle of a record is not an amount");
+  }
+  CHECK(refused({28U << 16U, 0xFFFF'FFFFU, 0xFFFF'FFFFU, 0xFFFF'FFFFU}).status == code(Status::ok));
+
+  // A limit order without its limit price.
+  request = step_request(100.0, 90.0);
+  const auto type = sizeof(abi::StepRequestHeader) + sizeof(abi::Candle) + sizeof(abi::Holding) +
+                    offsetof(abi::OrderView, order_type);
+  request.bytes()[type] = std::byte{abi::tag::type_limit};
+  CHECK(step(handle, request).status == code(Status::invalid_input));
+
+  CHECK(call(handle, Method::setup, R"({"tickers": [], "rules": {"x": {}}})").status ==
+        code(Status::invalid_input));
+  CHECK(call(handle, Method::setup,
+             std::string(R"({"tickers": [], "rules": {")") + btceur_id +
+                 R"(": {"price_tick": 0.01}}})")
+            .status == code(Status::invalid_input));
   CHECK(nt_instance_free(handle) == code(Status::ok));
 }
 

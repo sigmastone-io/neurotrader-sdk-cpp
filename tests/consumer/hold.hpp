@@ -20,7 +20,8 @@ public:
             .parameters = {nt::param("quantity", 1.0)}};
   }
 
-  explicit Hold(const nt::Parameters &parameters) : quantity_(parameters.get<double>("quantity")) {}
+  explicit Hold(const nt::Parameters &parameters)
+      : quantity_(nt::from_f64(parameters.get<double>("quantity"))) {}
 
   void setup(std::span<const nt::Ticker> tickers) override { ticker_ = tickers.front(); }
 
@@ -32,6 +33,6 @@ public:
   }
 
 private:
-  double quantity_;
+  nt::Decimal quantity_;
   nt::Ticker ticker_;
 };

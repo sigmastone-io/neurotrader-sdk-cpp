@@ -73,3 +73,13 @@ TEST_CASE("an id is read from its text and written back") {
   CHECK_FALSE(nt::Id::try_parse("1000000g-0000-4000-8000-0000000000ab").has_value());
   CHECK_THROWS_AS(nt::Id::parse("btc"), std::invalid_argument);
 }
+
+TEST_CASE("the rules of an instrument are known from setup on, and a test can set them") {
+  Idle algorithm;
+  const auto listed = nt::Id::parse("10000000-0000-4000-8000-000000000001");
+  const auto other = nt::Id::parse("10000000-0000-4000-8000-000000000002");
+  CHECK_THROWS_AS(algorithm.rules(listed), std::logic_error);
+  algorithm.set_rules({{listed, {.quantity_step = nt::Decimal("0.001")}}});
+  CHECK(algorithm.rules(listed).floor_quantity(nt::Decimal("1.2345")) == nt::Decimal("1.234"));
+  CHECK(algorithm.rules(other).is_empty());
+}

@@ -23,6 +23,7 @@ add_executable(
   parameters.cpp
   plugin.cpp
   program.cpp
+  rules.cpp
   server.cpp
   slots.cpp
   trading.cpp)

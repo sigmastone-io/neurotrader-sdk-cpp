@@ -6,7 +6,7 @@
 // Each test goes both ways. It builds the records from the values in the JSON and expects the
 // encoder to write the recorded bytes, and it decodes the recorded bytes and expects the
 // records that the JSON describes. Records are compared as bytes, so a field at a wrong
-// offset, a wrong padding and a wrong spelling of NaN all fail.
+// offset, a wrong padding and a lost decimal place all fail.
 
 #include <cmath>
 #include <cstddef>
@@ -24,6 +24,8 @@
 #include "neurotrader/abi/frame.hpp"
 #include "neurotrader/abi/record.hpp"
 #include "neurotrader/json.hpp"
+
+#include "convert.hpp"
 
 namespace {
 
@@ -66,6 +68,11 @@ double number(const json &value) {
   return value.get<double>();
 }
 
+// An exact amount from its text, or none from `null`.
+abi::Decimal amount(const json &value) {
+  return value.is_null() ? abi::absent : detail::amount_from_text(value.get<std::string>());
+}
+
 std::uint8_t hex_digit(char digit) {
   if (digit >= '0' && digit <= '9') {
     return static_cast<std::uint8_t>(digit - '0');
@@ -100,10 +107,14 @@ abi::Candle candle(const json &value) {
   record.ticker = id(value.at("ticker"));
   record.open_time_us = value.at("open_time_us").get<std::int64_t>();
   record.close_time_us = value.at("close_time_us").get<std::int64_t>();
-  record.open = number(value.at("open"));
-  record.high = number(value.at("high"));
-  record.low = number(value.at("low"));
-  record.close = number(value.at("close"));
+  record.open = amount(value.at("open"));
+  record.open_f64 = number(value.at("open_f64"));
+  record.high = amount(value.at("high"));
+  record.high_f64 = number(value.at("high_f64"));
+  record.low = amount(value.at("low"));
+  record.low_f64 = number(value.at("low_f64"));
+  record.close = amount(value.at("close"));
+  record.close_f64 = number(value.at("close_f64"));
   record.volume = number(value.at("volume"));
   record.quote_asset_volume = number(value.at("quote_asset_volume"));
   record.taker_buy_base_asset_volume = number(value.at("taker_buy_base_asset_volume"));
@@ -115,8 +126,8 @@ abi::Candle candle(const json &value) {
 abi::Holding holding(const json &value) {
   abi::Holding record{};
   record.asset = id(value.at("asset"));
-  record.free = number(value.at("free"));
-  record.frozen = number(value.at("frozen"));
+  record.free = amount(value.at("free"));
+  record.frozen = amount(value.at("frozen"));
   return record;
 }
 
@@ -126,12 +137,12 @@ abi::OrderView order(const json &value) {
   record.parent = id(value.at("parent"));
   record.oco_group = id(value.at("oco_group"));
   record.ticker = id(value.at("ticker"));
-  record.quantity = number(value.at("quantity"));
-  record.trigger_price = number(value.at("trigger_price"));
-  record.limit_price = number(value.at("limit_price"));
-  record.filled_quantity = number(value.at("filled_quantity"));
-  record.filled_notional = number(value.at("filled_notional"));
-  record.fees = number(value.at("fees"));
+  record.quantity = amount(value.at("quantity"));
+  record.trigger_price = amount(value.at("trigger_price"));
+  record.limit_price = amount(value.at("limit_price"));
+  record.filled_quantity = amount(value.at("filled_quantity"));
+  record.filled_notional = amount(value.at("filled_notional"));
+  record.fees = amount(value.at("fees"));
   record.created_us = value.at("created_us").get<std::int64_t>();
   record.updated_us = value.at("updated_us").get<std::int64_t>();
   record.tif_expiry_us = value.at("tif_expiry_us").get<std::int64_t>();
@@ -145,9 +156,9 @@ abi::OrderView order(const json &value) {
 
 abi::Account account(const json &value) {
   abi::Account record{};
-  record.assets = number(value.at("assets"));
-  record.liabilities = number(value.at("liabilities"));
-  record.equity = number(value.at("equity"));
+  record.assets = amount(value.at("assets"));
+  record.liabilities = amount(value.at("liabilities"));
+  record.equity = amount(value.at("equity"));
   record.margin_level = number(value.at("margin_level"));
   record.margin_call_level = number(value.at("margin_call_level"));
   record.normal_level = number(value.at("normal_level"));
@@ -162,16 +173,16 @@ abi::Account account(const json &value) {
   record.margin_account = value.at("margin_account").get<std::uint8_t>();
   record.liquidated = value.at("liquidated").get<std::uint8_t>();
   record.has_settlement = value.at("has_settlement").get<std::uint8_t>();
-  record.settled_cash = number(value.at("settled_cash"));
-  record.unsettled_cash = number(value.at("unsettled_cash"));
+  record.settled_cash = amount(value.at("settled_cash"));
+  record.unsettled_cash = amount(value.at("unsettled_cash"));
   return record;
 }
 
 abi::Liability liability(const json &value) {
   abi::Liability record{};
   record.asset = id(value.at("asset"));
-  record.borrowed = number(value.at("borrowed"));
-  record.interest = number(value.at("interest"));
+  record.borrowed = amount(value.at("borrowed"));
+  record.interest = amount(value.at("interest"));
   return record;
 }
 
@@ -180,9 +191,9 @@ abi::Action action(const json &value) {
   record.order_id = id(value.at("order_id"));
   record.oco_group = id(value.at("oco_group"));
   record.ticker = id(value.at("ticker"));
-  record.quantity = number(value.at("quantity"));
-  record.trigger_price = number(value.at("trigger_price"));
-  record.limit_price = number(value.at("limit_price"));
+  record.quantity = amount(value.at("quantity"));
+  record.trigger_price = amount(value.at("trigger_price"));
+  record.limit_price = amount(value.at("limit_price"));
   record.tif_expiry_us = value.at("tif_expiry_us").get<std::int64_t>();
   record.kind = value.at("kind").get<std::uint8_t>();
   record.side = value.at("side").get<std::uint8_t>();
@@ -198,9 +209,9 @@ abi::Fill fill(const json &value) {
   record.parent = id(value.at("parent"));
   record.ticker = id(value.at("ticker"));
   record.fee_asset = id(value.at("fee_asset"));
-  record.price = number(value.at("price"));
-  record.quantity = number(value.at("quantity"));
-  record.fee = number(value.at("fee"));
+  record.price = amount(value.at("price"));
+  record.quantity = amount(value.at("quantity"));
+  record.fee = amount(value.at("fee"));
   record.time_us = value.at("time_us").get<std::int64_t>();
   record.side = value.at("side").get<std::uint8_t>();
   return record;
@@ -341,16 +352,15 @@ TEST_CASE("a report of fills is the recorded frame") {
   CHECK(same_bytes(abi::decode_fills(recorded.bytes()), fills));
 }
 
-TEST_CASE("a request that ends with its arrays has no account") {
+TEST_CASE("the recorded amounts read as the decimals they are") {
   const auto recorded = load_frame("step_request.bin");
-  const auto arrays = abi::request_arrays_len(2, 2, 1);
-
-  const auto request = abi::decode_request(recorded.bytes().first(arrays));
-  CHECK(request.candles.size() == 2);
-  CHECK(request.orders.size() == 1);
-  CHECK(request.account == nullptr);
-  CHECK(request.liabilities.empty());
-  CHECK(request.indicators.empty());
+  const auto request = abi::decode_request(recorded.bytes());
+  const auto candle = detail::candle_of(request.candles[0]);
+  CHECK(to_string(candle.open) == "100.50");
+  CHECK(candle.open == Decimal("100.5"));
+  CHECK(candle.open_f64 == 100.5);
+  CHECK(to_string(detail::holding_of(request.holdings[0]).free) == "1000.50000000");
+  CHECK(to_string(detail::holding_of(request.holdings[1]).free) == "1234567890.123456789012345678");
 }
 
 TEST_CASE("a buffer that cannot be read is refused") {
@@ -378,13 +388,20 @@ TEST_CASE("a buffer that cannot be read is refused") {
   }
 
   SUBCASE("shorter than its arrays") {
-    const auto error = refusal(bytes.first(abi::request_arrays_len(2, 2, 1) - 8));
+    const auto error = refusal(bytes.first(sizeof(abi::StepRequestHeader) + sizeof(abi::Candle)));
     CHECK(error.kind() == Kind::length_mismatch);
-    CHECK(error.expected() == abi::request_arrays_len(2, 2, 1));
+    CHECK(error.expected() == abi::request_len(2, 2, 1, 1));
   }
 
-  SUBCASE("ends inside its account and liabilities") {
-    const auto error = refusal(bytes.first(abi::request_arrays_len(2, 2, 1) + 8));
+  SUBCASE("ends with its arrays, before the account") {
+    const auto arrays = abi::request_len(2, 2, 1, 0) - sizeof(abi::Account);
+    const auto error = refusal(bytes.first(arrays));
+    CHECK(error.kind() == Kind::length_mismatch);
+    CHECK(error.expected() == abi::request_len(2, 2, 1, 1));
+  }
+
+  SUBCASE("ends inside its liabilities") {
+    const auto error = refusal(bytes.first(abi::request_len(2, 2, 1, 0) + 8));
     CHECK(error.kind() == Kind::length_mismatch);
     CHECK(error.expected() == abi::request_len(2, 2, 1, 1));
   }

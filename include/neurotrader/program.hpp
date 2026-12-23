@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The standalone form, without a network: the program's side of the engine's remote
-// protocol, version 1.
+// protocol, version 2.
 //
 // A message comes in as text and a reply goes out as text. Whatever carries them, HTTP or a
 // WebSocket, does no more than that. Every session is one algorithm instance in one run, and
@@ -23,7 +23,7 @@
 namespace neurotrader {
 
 // The version of the remote protocol that this SDK speaks.
-inline constexpr int protocol_version = 1;
+inline constexpr int protocol_version = 2;
 
 // The codes of the errors a reply can carry: those of JSON-RPC, and three of the protocol.
 namespace rpc {

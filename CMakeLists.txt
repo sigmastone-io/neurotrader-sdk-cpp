@@ -25,12 +25,15 @@ include(cmake/plugin.cmake)
 add_library(
   neurotrader_sdk STATIC
   src/algorithm.cpp
+  src/decimal.cpp
+  src/exact.cpp
   src/id.cpp
   src/indicators.cpp
   src/log.cpp
   src/parameters.cpp
   src/plugin.cpp
   src/program.cpp
+  src/rules.cpp
   src/server.cpp
   src/shared.cpp
   src/slots.cpp

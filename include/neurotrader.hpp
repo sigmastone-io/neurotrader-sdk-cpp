@@ -9,6 +9,7 @@
 #pragma once
 
 #include "neurotrader/algorithm.hpp"
+#include "neurotrader/decimal.hpp"
 #include "neurotrader/errors.hpp"
 #include "neurotrader/id.hpp"
 #include "neurotrader/indicators.hpp"
@@ -19,6 +20,7 @@
 #include "neurotrader/plugin.hpp"
 #include "neurotrader/program.hpp"
 #include "neurotrader/random.hpp"
+#include "neurotrader/rules.hpp"
 #include "neurotrader/server.hpp"
 #include "neurotrader/slots.hpp"
 #include "neurotrader/step.hpp"

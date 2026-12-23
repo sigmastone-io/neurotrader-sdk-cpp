@@ -27,11 +27,11 @@ std::optional<Id> optional_id(const abi::Id &bytes) noexcept {
   return Id(bytes);
 }
 
-std::optional<double> optional_price(double price) noexcept {
-  if (std::isnan(price)) {
+std::optional<Decimal> optional_price(const abi::Decimal &price) {
+  if (price == abi::absent) {
     return std::nullopt;
   }
-  return price;
+  return decimal_of(price, "price");
 }
 
 Side side_of(std::uint8_t tag) noexcept {
@@ -93,14 +93,31 @@ TimeInForce time_in_force_of(std::uint8_t tag, std::int64_t expiry_us) noexcept 
 
 } // namespace
 
-Candle candle_of(const abi::Candle &record) noexcept {
+void check_amounts(const abi::StepRequest &request) {
+  for (const auto &record : request.candles) {
+    candle_of(record);
+  }
+  for (const auto &record : request.holdings) {
+    holding_of(record);
+  }
+  for (const auto &record : request.orders) {
+    order_of(record);
+  }
+  account_of(request.account, request.liabilities);
+}
+
+Candle candle_of(const abi::Candle &record) {
   Candle candle;
   candle.open_time = time_of(record.open_time_us);
   candle.close_time = time_of(record.close_time_us);
-  candle.open = record.open;
-  candle.high = record.high;
-  candle.low = record.low;
-  candle.close = record.close;
+  candle.open = decimal_of(record.open, "open of a candle");
+  candle.high = decimal_of(record.high, "high of a candle");
+  candle.low = decimal_of(record.low, "low of a candle");
+  candle.close = decimal_of(record.close, "close of a candle");
+  candle.open_f64 = record.open_f64;
+  candle.high_f64 = record.high_f64;
+  candle.low_f64 = record.low_f64;
+  candle.close_f64 = record.close_f64;
   candle.volume = record.volume;
   candle.quote_asset_volume = record.quote_asset_volume;
   candle.number_of_trades = record.number_of_trades;
@@ -109,7 +126,11 @@ Candle candle_of(const abi::Candle &record) noexcept {
   return candle;
 }
 
-Order order_of(const abi::OrderView &record) noexcept {
+Holding holding_of(const abi::Holding &record) {
+  return {decimal_of(record.free, "free balance"), decimal_of(record.frozen, "frozen balance")};
+}
+
+Order order_of(const abi::OrderView &record) {
   Order order;
   order.id = Id(record.id);
   order.parent_id = optional_id(record.parent);
@@ -118,28 +139,34 @@ Order order_of(const abi::OrderView &record) noexcept {
   order.side = side_of(record.side);
   order.order_type = {kind_of(record.order_type), optional_price(record.trigger_price),
                       optional_price(record.limit_price)};
-  order.quantity = record.quantity;
+  const OrderKind kind = order.order_type.kind;
+  const bool needs_trigger = kind != OrderKind::market && kind != OrderKind::limit;
+  const bool needs_limit = kind == OrderKind::limit || kind == OrderKind::stop_limit;
+  if ((needs_trigger && !order.order_type.trigger_price) ||
+      (needs_limit && !order.order_type.limit_price)) {
+    throw RecordError("the record of an order lacks a price that its type needs");
+  }
+  order.quantity = decimal_of(record.quantity, "quantity of an order");
   order.status = status_of(record.status);
   order.time_in_force = time_in_force_of(record.time_in_force, record.tif_expiry_us);
   order.created_at = time_of(record.created_us);
   order.updated_at = time_of(record.updated_us);
-  order.filled_quantity = record.filled_quantity;
-  order.filled_notional = record.filled_notional;
-  order.fees = record.fees;
-  // A record written before the field existed carries zero, which also means spot.
-  order.leverage = record.leverage > 0.0 ? record.leverage : 1.0;
+  order.filled_quantity = decimal_of(record.filled_quantity, "filled quantity");
+  order.filled_notional = decimal_of(record.filled_notional, "filled notional");
+  order.fees = decimal_of(record.fees, "fees of an order");
+  order.leverage = std::isfinite(record.leverage) && record.leverage >= 1.0 ? record.leverage : 1.0;
   return order;
 }
 
-Fill fill_of(const abi::Fill &record) noexcept {
+Fill fill_of(const abi::Fill &record) {
   Fill fill;
   fill.order_id = Id(record.order);
   fill.parent_id = optional_id(record.parent);
   fill.ticker = Id(record.ticker);
   fill.side = side_of(record.side);
-  fill.price = record.price;
-  fill.quantity = record.quantity;
-  fill.fee = record.fee;
+  fill.price = decimal_of(record.price, "price of a fill");
+  fill.quantity = decimal_of(record.quantity, "quantity of a fill");
+  fill.fee = decimal_of(record.fee, "fee of a fill");
   fill.fee_asset = Id(record.fee_asset);
   fill.time = time_of(record.time_us);
   return fill;
@@ -150,9 +177,9 @@ Account account_of(const abi::Account *record, std::span<const abi::Liability> l
   if (record == nullptr) {
     return account;
   }
-  account.assets = record->assets;
-  account.liabilities = record->liabilities;
-  account.equity = record->equity;
+  account.assets = decimal_of(record->assets, "assets");
+  account.liabilities = decimal_of(record->liabilities, "liabilities");
+  account.equity = decimal_of(record->equity, "equity");
   if (std::isfinite(record->margin_level)) {
     account.margin_level = record->margin_level;
   }
@@ -161,7 +188,8 @@ Account account_of(const abi::Account *record, std::span<const abi::Liability> l
   account.borrowings.reserve(liabilities.size());
   for (const auto &liability : liabilities) {
     account.borrowings.emplace_back(Id(liability.asset),
-                                    Liability{liability.borrowed, liability.interest});
+                                    Liability{decimal_of(liability.borrowed, "borrowed amount"),
+                                              decimal_of(liability.interest, "interest")});
   }
   if (record->margin_account != 0) {
     MarginTerms terms;
@@ -175,7 +203,8 @@ Account account_of(const abi::Account *record, std::span<const abi::Liability> l
     account.terms = std::move(terms);
   }
   if (record->has_settlement != 0) {
-    account.settlement = Settlement{record->settled_cash, record->unsettled_cash};
+    account.settlement = Settlement{decimal_of(record->settled_cash, "settled cash"),
+                                    decimal_of(record->unsettled_cash, "unsettled cash")};
   }
   return account;
 }
@@ -200,7 +229,7 @@ std::optional<std::size_t> SeriesIndex::position(std::string_view column) const 
   return std::nullopt;
 }
 
-std::optional<Candle> Step::candle(const Id &ticker) const noexcept {
+std::optional<Candle> Step::candle(const Id &ticker) const {
   // Sorted by ticker id, by contract.
   const auto candles = parts_.request.candles;
   const auto found = std::lower_bound(
@@ -212,14 +241,14 @@ std::optional<Candle> Step::candle(const Id &ticker) const noexcept {
   return std::nullopt;
 }
 
-Holding Step::holding(const Id &asset) const noexcept {
+Holding Step::holding(const Id &asset) const {
   // Sorted by asset id, by contract.
   const auto holdings = parts_.request.holdings;
   const auto found = std::lower_bound(
       holdings.begin(), holdings.end(), asset.bytes(),
       [](const abi::Holding &record, const abi::Id &wanted) { return record.asset < wanted; });
   if (found != holdings.end() && found->asset == asset.bytes()) {
-    return {found->free, found->frozen};
+    return detail::holding_of(*found);
   }
   return {};
 }

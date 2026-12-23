@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 
+#include "neurotrader/decimal.hpp"
 #include "neurotrader/id.hpp"
 
 namespace neurotrader {
@@ -35,13 +36,21 @@ struct Ticker {
 };
 
 // One closed candle. The engine never hands over a candle that is still forming.
+//
+// Each price is here twice. `close` is exact, for a decision: a comparison with the price of an
+// order, or the size of one. `close_f64` is the nearest double, for a comparison with an
+// indicator and for any other calculation.
 struct Candle {
   Time open_time;
   Time close_time;
-  double open = 0.0;
-  double high = 0.0;
-  double low = 0.0;
-  double close = 0.0;
+  Decimal open{};
+  Decimal high{};
+  Decimal low{};
+  Decimal close{};
+  double open_f64 = 0.0;
+  double high_f64 = 0.0;
+  double low_f64 = 0.0;
+  double close_f64 = 0.0;
   double volume = 0.0;
   double quote_asset_volume = 0.0;
   std::uint64_t number_of_trades = 0;

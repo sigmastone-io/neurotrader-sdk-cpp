@@ -80,14 +80,18 @@ Json parse(std::string_view payload, const char *what) {
   }
 }
 
-std::vector<Ticker> tickers_of(const Json &wire) {
+template <class Read> auto reading(const char *what, Read &&read) {
   try {
-    return detail::tickers_from_json(wire);
+    return read();
   } catch (const Json::exception &error) {
-    throw InvalidInput(std::string("the tickers cannot be read: ") + error.what());
+    throw InvalidInput(std::string(what) + " cannot be read: " + error.what());
   } catch (const std::invalid_argument &error) {
-    throw InvalidInput(std::string("the tickers cannot be read: ") + error.what());
+    throw InvalidInput(std::string(what) + " cannot be read: " + error.what());
   }
+}
+
+std::vector<Ticker> tickers_of(const Json &wire) {
+  return reading("the tickers", [&] { return detail::tickers_from_json(wire); });
 }
 
 const char *word(Category category) noexcept {
@@ -190,22 +194,25 @@ private:
       throw InvalidInput("the setup request has no tickers");
     }
     const auto tickers = arranged(tickers_of(request["tickers"]));
-    std::vector<std::string> columns;
-    try {
+    const auto rules = request.find("rules");
+    auto known = reading("the rules of the setup request", [&] {
+      return detail::rules_from_json(rules == request.end() ? Json::object() : *rules);
+    });
+    auto columns = reading("the series of the setup request", [&] {
+      std::vector<std::string> names;
       if (const auto series = request.find("series"); series != request.end()) {
         for (const auto &entry : *series) {
-          columns.push_back(entry.at("column").get<std::string>());
+          names.push_back(entry.at("column").get<std::string>());
         }
       }
-    } catch (const Json::exception &error) {
-      throw InvalidInput(std::string("the series of the setup request cannot be read: ") +
-                         error.what());
-    }
+      return names;
+    });
     series_ = SeriesIndex(std::move(columns));
     tickers_.clear();
     for (const auto &ticker : tickers) {
       tickers_.insert(ticker.id);
     }
+    algorithm().set_rules(std::move(known));
     algorithm().setup(tickers);
   }
 
@@ -230,6 +237,9 @@ private:
                          " indicator values, and " + std::to_string(series_.size()) +
                          " series were listed at setup");
     }
+    // Before the algorithm runs, so that what the engine sent wrongly is not taken for a mistake
+    // of the algorithm.
+    detail::check_amounts(request);
     Algorithm &algorithm = this->algorithm();
     ++steps_;
     // The fills are this step's whether it succeeds or not.
@@ -456,6 +466,9 @@ std::int32_t instance_call(std::uint64_t handle, std::uint32_t method, const std
     write_message(error.what(), out, capacity, out_len);
     return code(Status::invalid_input);
   } catch (const abi::FrameError &error) {
+    write_message(error.what(), out, capacity, out_len);
+    return code(Status::invalid_input);
+  } catch (const detail::RecordError &error) {
     write_message(error.what(), out, capacity, out_len);
     return code(Status::invalid_input);
   } catch (const std::exception &error) {
