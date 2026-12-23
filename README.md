@@ -89,12 +89,16 @@ are statistics, and stay `double`.
 
 `Decimal` is `boost::decimal::decimal128_t` of the library Boost.Decimal, which the SDK carries.
 It has the usual operators, and is made of a whole number, of a whole number and an exponent, or of
-text: `nt::Decimal(5)`, `nt::Decimal(1, -2)`, `nt::Decimal("0.01")`. A double does not convert to it
-by itself. Two functions convert, and there are no others:
+text: `nt::Decimal(5)`, `nt::Decimal(1, -2)`, `nt::Decimal("0.01")`. Whole numbers mix with it, as in
+`amount * 2`. A double does not: a sum or a comparison of the two does not compile. Two functions
+convert between them, with the same results in every SDK of Neurotrader:
 
 - `nt::from_f64(value)` gives the shortest decimal that reads back as the same double. A parameter
   of 0.1 becomes one tenth.
 - `nt::to_f64(value)` gives the nearest double.
+
+The library has conversions of its own, such as `nt::Decimal(0.1)`. They follow its rules and not
+those of the SDK, so use the two functions.
 
 A candle has each price in both types. `close` is for a decision, such as whether a stop was
 reached, and `close_f64` is for a comparison with an indicator.
