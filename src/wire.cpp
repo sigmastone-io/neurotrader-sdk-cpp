@@ -10,7 +10,9 @@
 #include <stdexcept>
 #include <string_view>
 
+#include "convert.hpp"
 #include "neurotrader/id.hpp"
+#include "shared.hpp"
 
 namespace neurotrader::detail {
 
@@ -20,6 +22,8 @@ const double nan = std::numeric_limits<double>::quiet_NaN();
 
 // JSON has no NaN, so the engine writes null for one.
 double number(const Json &value) { return value.is_null() ? nan : value.get<double>(); }
+
+abi::Decimal amount(const Json &value) { return amount_of("an amount", decimal_from_json(value)); }
 
 abi::Id id_of(const Json &value) { return Id::parse(value.get<std::string>()).bytes(); }
 
@@ -85,10 +89,14 @@ abi::Candle candle_record(const std::string &ticker, const Json &wire) {
   record.ticker = Id::parse(ticker).bytes();
   record.open_time_us = time_of(wire.at("open_time"));
   record.close_time_us = time_of(wire.at("close_time"));
-  record.open = number(wire.at("open"));
-  record.high = number(wire.at("high"));
-  record.low = number(wire.at("low"));
-  record.close = number(wire.at("close"));
+  record.open = amount(wire.at("open"));
+  record.high = amount(wire.at("high"));
+  record.low = amount(wire.at("low"));
+  record.close = amount(wire.at("close"));
+  record.open_f64 = to_f64(decimal_of(record.open));
+  record.high_f64 = to_f64(decimal_of(record.high));
+  record.low_f64 = to_f64(decimal_of(record.low));
+  record.close_f64 = to_f64(decimal_of(record.close));
   record.volume = number(wire.at("volume"));
   record.quote_asset_volume = number(wire.at("quote_asset_volume"));
   record.taker_buy_base_asset_volume = number(wire.at("taker_buy_base_asset_volume"));
@@ -104,31 +112,31 @@ abi::OrderView order_record(const Json &wire) {
   record.oco_group = optional_id(wire, "oco_group");
   record.ticker = id_of(wire.at("ticker"));
   record.side = side_tag(wire.at("side"));
-  record.quantity = number(wire.at("quantity"));
+  record.quantity = amount(wire.at("quantity"));
   record.status = status_tag(wire.at("status"));
   record.created_us = time_of(wire.at("created_at"));
   record.updated_us = time_of(wire.at("updated_at"));
-  record.trigger_price = nan;
-  record.limit_price = nan;
+  record.trigger_price = abi::absent;
+  record.limit_price = abi::absent;
 
   const Json &order_type = wire.at("order_type");
   const auto &kind = order_type.at("type").get_ref<const std::string &>();
   if (kind == "limit") {
     record.order_type = abi::tag::type_limit;
-    record.limit_price = number(order_type.at("price"));
+    record.limit_price = amount(order_type.at("price"));
   } else if (kind == "stop_market") {
     record.order_type = abi::tag::type_stop_market;
-    record.trigger_price = number(order_type.at("stop_price"));
+    record.trigger_price = amount(order_type.at("stop_price"));
   } else if (kind == "stop_limit") {
     record.order_type = abi::tag::type_stop_limit;
-    record.trigger_price = number(order_type.at("stop_price"));
-    record.limit_price = number(order_type.at("limit_price"));
+    record.trigger_price = amount(order_type.at("stop_price"));
+    record.limit_price = amount(order_type.at("limit_price"));
   } else if (kind == "take_profit") {
     record.order_type = abi::tag::type_take_profit;
-    record.trigger_price = number(order_type.at("trigger_price"));
+    record.trigger_price = amount(order_type.at("trigger_price"));
   } else if (kind == "stop_loss") {
     record.order_type = abi::tag::type_stop_loss;
-    record.trigger_price = number(order_type.at("trigger_price"));
+    record.trigger_price = amount(order_type.at("trigger_price"));
   } else {
     record.order_type = abi::tag::type_market;
   }
@@ -149,9 +157,9 @@ abi::OrderView order_record(const Json &wire) {
   }
 
   const Json &filled = wire.at("filled");
-  record.filled_quantity = number(filled.at("quantity"));
-  record.filled_notional = number(filled.at("notional"));
-  record.fees = number(filled.at("fees"));
+  record.filled_quantity = amount(filled.at("quantity"));
+  record.filled_notional = amount(filled.at("notional"));
+  record.fees = amount(filled.at("fees"));
   const auto leverage = wire.find("leverage");
   record.leverage = leverage != wire.end() && leverage->is_number() ? leverage->get<double>() : 1.0;
   return record;
@@ -165,9 +173,9 @@ Fill fill_from_json(const Json &wire) {
   }
   fill.ticker = Id::parse(wire.at("ticker").get<std::string>());
   fill.side = side_tag(wire.at("side")) == abi::tag::side_sell ? Side::sell : Side::buy;
-  fill.price = number(wire.at("price"));
-  fill.quantity = number(wire.at("quantity"));
-  fill.fee = number(wire.at("fee"));
+  fill.price = decimal_from_json(wire.at("price"));
+  fill.quantity = decimal_from_json(wire.at("quantity"));
+  fill.fee = decimal_from_json(wire.at("fee"));
   fill.fee_asset = Id::parse(wire.at("fee_asset").get<std::string>());
   fill.time = Time(std::chrono::microseconds(time_of(wire.at("timestamp"))));
   return fill;
@@ -181,9 +189,9 @@ const Json *field(const Json &object, const char *name) {
 
 void read_account(StepData &data, const Json &wire) {
   abi::Account record{};
-  record.assets = number(wire.at("assets"));
-  record.liabilities = number(wire.at("liabilities"));
-  record.equity = number(wire.at("equity"));
+  record.assets = amount(wire.at("assets"));
+  record.liabilities = amount(wire.at("liabilities"));
+  record.equity = amount(wire.at("equity"));
   const Json *level = field(wire, "margin_level");
   // Null when nothing is owed.
   record.margin_level =
@@ -204,12 +212,17 @@ void read_account(StepData &data, const Json &wire) {
       }
     }
   }
+  if (const Json *settlement = field(wire, "settlement")) {
+    record.has_settlement = 1;
+    record.settled_cash = amount(settlement->at("settled"));
+    record.unsettled_cash = amount(settlement->at("unsettled"));
+  }
   if (const Json *owed = field(wire, "borrowings")) {
     for (const auto &[asset, liability] : owed->items()) {
       abi::Liability entry{};
       entry.asset = Id::parse(asset).bytes();
-      entry.borrowed = number(liability.at("borrowed"));
-      entry.interest = number(liability.at("interest"));
+      entry.borrowed = amount(liability.at("borrowed"));
+      entry.interest = amount(liability.at("interest"));
       data.liabilities.push_back(entry);
     }
     std::sort(data.liabilities.begin(), data.liabilities.end(),
@@ -287,8 +300,8 @@ StepData::StepData(const Json &params) {
     for (const auto &[asset, holding] : wire->items()) {
       abi::Holding record{};
       record.asset = Id::parse(asset).bytes();
-      record.free = number(holding.at("free"));
-      record.frozen = number(holding.at("frozen"));
+      record.free = amount(holding.at("free"));
+      record.frozen = amount(holding.at("frozen"));
       holdings.push_back(record);
     }
   }
@@ -304,9 +317,7 @@ StepData::StepData(const Json &params) {
       fills.push_back(fill_from_json(fill));
     }
   }
-  if (const Json *wire = field(params, "account")) {
-    read_account(*this, *wire);
-  }
+  read_account(*this, params.at("account"));
   if (const Json *wire = field(params, "indicators")) {
     std::vector<std::string> columns;
     for (const auto &[column, value] : wire->items()) {
@@ -322,7 +333,7 @@ abi::StepRequest StepData::request() const noexcept {
   request.candles = candles;
   request.holdings = holdings;
   request.orders = orders;
-  request.account = account ? &*account : nullptr;
+  request.account = &account;
   request.liabilities = liabilities;
   request.indicators = indicators;
   return request;
@@ -338,21 +349,21 @@ Json action_to_json(const abi::Action &record) {
   Json order_type;
   switch (record.order_type) {
   case abi::tag::type_limit:
-    order_type = {{"type", "limit"}, {"price", record.limit_price}};
+    order_type = {{"type", "limit"}, {"price", text_of(record.limit_price)}};
     break;
   case abi::tag::type_stop_market:
-    order_type = {{"type", "stop_market"}, {"stop_price", record.trigger_price}};
+    order_type = {{"type", "stop_market"}, {"stop_price", text_of(record.trigger_price)}};
     break;
   case abi::tag::type_stop_limit:
     order_type = {{"type", "stop_limit"},
-                  {"stop_price", record.trigger_price},
-                  {"limit_price", record.limit_price}};
+                  {"stop_price", text_of(record.trigger_price)},
+                  {"limit_price", text_of(record.limit_price)}};
     break;
   case abi::tag::type_take_profit:
-    order_type = {{"type", "take_profit"}, {"trigger_price", record.trigger_price}};
+    order_type = {{"type", "take_profit"}, {"trigger_price", text_of(record.trigger_price)}};
     break;
   case abi::tag::type_stop_loss:
-    order_type = {{"type", "stop_loss"}, {"trigger_price", record.trigger_price}};
+    order_type = {{"type", "stop_loss"}, {"trigger_price", text_of(record.trigger_price)}};
     break;
   default:
     order_type = {{"type", "market"}};
@@ -378,7 +389,7 @@ Json action_to_json(const abi::Action &record) {
   order["ticker"] = Id(record.ticker).to_string();
   order["side"] = record.side == abi::tag::side_sell ? "sell" : "buy";
   order["order_type"] = std::move(order_type);
-  order["quantity"] = record.quantity;
+  order["quantity"] = text_of(record.quantity);
   order["time_in_force"] = std::move(time_in_force);
   // Absent is the spot level.
   if (record.leverage != 1.0) {

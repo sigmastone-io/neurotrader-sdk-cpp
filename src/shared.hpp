@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <unordered_map>
 #include <vector>
 
 #include "neurotrader/algorithm.hpp"
@@ -14,6 +15,13 @@ namespace neurotrader::detail {
 // The tickers of a `validate` or a `setup`, from the JSON the engine sends. Throws
 // `Json::exception` or `std::invalid_argument` for what cannot be read.
 std::vector<Ticker> tickers_from_json(const Json &wire);
+
+// An amount, which JSON carries as text. Throws `std::invalid_argument` for anything else.
+Decimal decimal_from_json(const Json &value);
+
+// The rules of every instrument by the id of its ticker, from the JSON of a `setup`. Throws as
+// `tickers_from_json` does.
+std::unordered_map<Id, InstrumentRules> rules_from_json(const Json &wire);
 
 // The tickers as the author's member functions get them: in the order of the definition's
 // slots, where it has any. Throws `Refusal` for a set that does not fit.

@@ -96,20 +96,12 @@ static_assert(sizeof(StepRequestHeader) == 16 && std::is_trivially_copyable_v<St
 static_assert(sizeof(StepReplyHeader) == 16 && std::is_trivially_copyable_v<StepReplyHeader>);
 static_assert(sizeof(FillsHeader) == 16 && std::is_trivially_copyable_v<FillsHeader>);
 
-// The bytes that the header and the three arrays of a request occupy. A host built before
-// margin existed sent these and nothing after them.
-constexpr std::size_t request_arrays_len(std::size_t candles, std::size_t holdings,
-                                         std::size_t orders) noexcept {
-  return sizeof(StepRequestHeader) + candles * sizeof(Candle) + holdings * sizeof(Holding) +
-         orders * sizeof(OrderView);
-}
-
 // The bytes that a request occupies, with its account record and its liabilities, and without
 // indicator values.
 constexpr std::size_t request_len(std::size_t candles, std::size_t holdings, std::size_t orders,
                                   std::size_t liabilities) noexcept {
-  return request_arrays_len(candles, holdings, orders) + sizeof(Account) +
-         liabilities * sizeof(Liability);
+  return sizeof(StepRequestHeader) + candles * sizeof(Candle) + holdings * sizeof(Holding) +
+         orders * sizeof(OrderView) + sizeof(Account) + liabilities * sizeof(Liability);
 }
 
 // The bytes that a reply occupies.
@@ -168,8 +160,7 @@ struct StepRequest {
   std::span<const Candle> candles;
   std::span<const Holding> holdings;
   std::span<const OrderView> orders;
-  // Null from a host built before margin existed, which sent the three arrays and nothing
-  // after them. Read that as a spot account.
+  // Never null in a request that `decode_request` returned.
   const Account *account = nullptr;
   std::span<const Liability> liabilities;
   // The values of the series that the host computes, or nothing. No count travels with them:
@@ -222,17 +213,15 @@ inline std::size_t append_indicators(std::size_t written, std::span<const double
 
 // Reads a request.
 //
-// The header and the three arrays are required. The account record and the liabilities are
-// read when the payload carries them, and a payload that ends with the arrays is accepted as
-// one from a host that predates them. Whatever follows the liabilities is the indicator
-// values.
+// The header, the arrays and the account record are required. Whatever follows the liabilities
+// is the indicator values.
 inline StepRequest decode_request(std::span<const std::byte> input) {
   detail::check(input, sizeof(StepRequestHeader));
   const auto header = detail::read_one<StepRequestHeader>(input, 0);
-  const std::size_t arrays =
-      request_arrays_len(header.candle_count, header.holding_count, header.order_count);
-  if (input.size() < arrays) {
-    throw FrameError(FrameError::Kind::length_mismatch, arrays, input.size());
+  const std::size_t needed = request_len(header.candle_count, header.holding_count,
+                                         header.order_count, header.liability_count);
+  if (input.size() < needed) {
+    throw FrameError(FrameError::Kind::length_mismatch, needed, input.size());
   }
 
   StepRequest request;
@@ -240,14 +229,6 @@ inline StepRequest decode_request(std::span<const std::byte> input) {
   request.candles = detail::read_all<Candle>(input, at, header.candle_count);
   request.holdings = detail::read_all<Holding>(input, at, header.holding_count);
   request.orders = detail::read_all<OrderView>(input, at, header.order_count);
-  if (input.size() == arrays) {
-    return request;
-  }
-
-  const std::size_t needed = arrays + sizeof(Account) + header.liability_count * sizeof(Liability);
-  if (input.size() < needed) {
-    throw FrameError(FrameError::Kind::length_mismatch, needed, input.size());
-  }
   request.account = detail::read_all<Account>(input, at, 1).data();
   request.liabilities = detail::read_all<Liability>(input, at, header.liability_count);
 

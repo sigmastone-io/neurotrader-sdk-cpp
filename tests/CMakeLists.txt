@@ -17,11 +17,13 @@ add_executable(
   neurotrader_sdk_tests
   main.cpp
   algorithm.cpp
+  decimal.cpp
   frames.cpp
   indicators.cpp
   parameters.cpp
   plugin.cpp
   program.cpp
+  rules.cpp
   server.cpp
   slots.cpp
   trading.cpp)

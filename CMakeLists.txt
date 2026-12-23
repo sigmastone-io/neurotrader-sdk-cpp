@@ -25,12 +25,15 @@ include(cmake/plugin.cmake)
 add_library(
   neurotrader_sdk STATIC
   src/algorithm.cpp
+  src/decimal.cpp
+  src/exact.cpp
   src/id.cpp
   src/indicators.cpp
   src/log.cpp
   src/parameters.cpp
   src/plugin.cpp
   src/program.cpp
+  src/rules.cpp
   src/server.cpp
   src/shared.cpp
   src/slots.cpp
@@ -42,6 +45,13 @@ target_compile_features(neurotrader_sdk PUBLIC cxx_std_20)
 target_include_directories(
   neurotrader_sdk PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                          $<INSTALL_INTERFACE:include>)
+# The headers of Boost.Decimal name each other as <boost/decimal/...>, so their folder is on the
+# search path of whoever uses the SDK. As a system folder it is searched after a project's own
+# and its warnings are not the project's.
+set(boost_decimal_dir include/neurotrader/third_party/boost-decimal)
+target_include_directories(
+  neurotrader_sdk SYSTEM PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${boost_decimal_dir}>
+                                $<INSTALL_INTERFACE:${boost_decimal_dir}>)
 # So that an installed SDK is `neurotrader::sdk` as well.
 set_target_properties(neurotrader_sdk PROPERTIES EXPORT_NAME sdk)
 target_compile_definitions(neurotrader_sdk PRIVATE NEUROTRADER_SDK_VERSION="${PROJECT_VERSION}")

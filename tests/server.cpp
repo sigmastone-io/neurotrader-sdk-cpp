@@ -50,7 +50,7 @@ std::string request(int id, const char *method, nt::Json params = nt::Json::obje
   return message.dump();
 }
 
-const nt::Json opening = nt::Json::parse(R"({"protocol": [1], "seed": 7})");
+const nt::Json opening = nt::Json::parse(R"({"protocol": [2], "seed": 7})");
 const nt::Json no_tickers = nt::Json::parse(R"({"tickers": []})");
 
 // The port of an address such as "http://127.0.0.1:1234/".
@@ -120,7 +120,7 @@ TEST_CASE("over a WebSocket a call is a message, and the log comes before its re
   std::string reply;
   REQUIRE(client.send(request(1, "initialize", opening)));
   REQUIRE(client.read(reply) == httplib::ws::Text);
-  CHECK(nt::Json::parse(reply)["result"]["protocol"] == 1);
+  CHECK(nt::Json::parse(reply)["result"]["protocol"] == 2);
 
   REQUIRE(client.send(request(2, "validate", no_tickers)));
   REQUIRE(client.read(reply) == httplib::ws::Text);

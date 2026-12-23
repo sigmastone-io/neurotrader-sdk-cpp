@@ -28,12 +28,12 @@ public:
         .description = "Buys when the price falls below its average.",
         .categories = {nt::Category::technical_analysis},
         .parameters = {nt::param("period", 20).range(2, 200).describe("Candles in the average"),
-                       nt::param("quantity", 0.01).range(0.001, 1.0)},
+                       nt::param("spend", 100.0).range(10.0, 1000.0).describe("Cash of one order")},
     };
   }
 
   explicit Dip(const nt::Parameters &parameters)
-      : period_(parameters.get<int>("period")), quantity_(parameters.get<double>("quantity")) {}
+      : period_(parameters.get<int>("period")), spend_(nt::from_f64(parameters.get<double>("spend"))) {}
 
   std::vector<nt::Indicator> indicators() const override { return {nt::sma("average", period_)}; }
 
@@ -42,26 +42,31 @@ public:
   std::vector<nt::Action> step(const nt::Step &step) override {
     const auto candle = step.candle(ticker_);
     const auto average = step.indicator("average");
-    if (candle && average && candle->close < *average && step.open_orders().empty()) {
-      return {nt::buy(ticker_, quantity_)};
+    if (candle && average && candle->close_f64 < *average && step.open_orders().empty()) {
+      if (const auto quantity = rules(ticker_).affordable(spend_, candle->close)) {
+        return {nt::buy(ticker_, *quantity)};
+      }
     }
     return {};
   }
 
 private:
   int period_;
-  double quantity_;
+  nt::Decimal spend_;
   nt::Ticker ticker_;
 };
 
 NEUROTRADER_EXPORT_ALGORITHMS(Dip);
 ```
 
-Three things in it are worth a sentence each.
+Four things in it are worth a sentence each.
 
 Neurotrader computes the indicators. The algorithm declares them in `indicators()` and reads
 their values from the step, so an average is the same number here as in every other
 algorithm. A value is empty while its indicator is still warming up.
+
+The price is compared with the average as a double, and the order is sized with the exact price.
+The next section says why there are two.
 
 The parameters are listed in the definition, each with its default and the range of values
 that are sensible to try. Neurotrader shows them in a form and offers a sweep over a range.
@@ -74,6 +79,68 @@ No exception leaves the library.
 
 `examples/crossover` is a complete algorithm that also keeps state across a pause, built in
 both forms.
+
+## Prices and quantities
+
+A price, a quantity, a balance and a fee are exact decimals, of the type `neurotrader::Decimal`.
+Binary floating point cannot hold most decimal fractions: divided by a step of 0.00001, a double
+of 0.00029 gives 28 whole steps and not 29. A volume, an indicator, a leverage and a margin level
+are statistics, and stay `double`.
+
+`Decimal` is `boost::decimal::decimal128_t` of the library Boost.Decimal, which the SDK carries.
+It has the usual operators, and is made of a whole number, of a whole number and an exponent, or of
+text: `nt::Decimal(5)`, `nt::Decimal(1, -2)`, `nt::Decimal("0.01")`. Whole numbers mix with it, as in
+`amount * 2`. A double does not: a sum or a comparison of the two does not compile. Two functions
+convert between them, with the same results in every SDK of Neurotrader:
+
+- `nt::from_f64(value)` gives the shortest decimal that reads back as the same double. A parameter
+  of 0.1 becomes one tenth.
+- `nt::to_f64(value)` gives the nearest double.
+
+The library has conversions of its own, such as `nt::Decimal(0.1)`. They follow its rules and not
+those of the SDK, so use the two functions.
+
+A candle has each price in both types. `close` is for a decision, such as whether a stop was
+reached, and `close_f64` is for a comparison with an indicator.
+
+A venue takes an order only if its price is on a tick, its quantity is on a step, and it is large
+enough. `rules(ticker)` answers these rules from `setup` on, as `nt::InstrumentRules`, and has the
+operations that size an order by them:
+
+| Operation | Answer |
+|---|---|
+| `affordable(cash, price)` | The largest quantity that the cash pays for, or empty if the venue takes no order this small |
+| `sellable(balance, price)` | What one order can sell of a balance, or empty in the same case |
+| `floor_quantity(quantity)` | The largest multiple of the step that is not above the quantity |
+| `price(value, rounding)` | The value on the tick, in the direction given: `nt::Rounding::down`, `up` or `nearest` |
+| `tick_at(price)`, `is_on_tick(price)` | The tick that applies at a price, and whether the price is on it |
+| `notional(quantity, price)` | The exact product |
+
+`price` also takes a double, because the price of an order often comes from an indicator:
+
+```cpp
+nt::sell(ticker_, held, nt::stop_loss(rules(ticker_).price(*average * 0.95, nt::Rounding::down)))
+```
+
+A rule that the venue did not publish is empty. An operation that needs it throws
+`nt::RulesError`, whose `reason()` says what is missing.
+
+Three properties of `Decimal` are worth knowing:
+
+- The operators keep 34 digits and round what is longer, such as a third. An amount of an order has
+  at most 28 decimal places and 28 digits. The SDK never rounds one: it throws
+  `std::invalid_argument` for an amount that does not fit, and the operations above give amounts
+  that do.
+- `std::cout << amount` prints six digits, as for a double. `nt::to_string(amount)` gives them all.
+- The header of the SDK includes the type alone. Include `<boost/decimal.hpp>` for the mathematical
+  functions of the library.
+
+In a test of an algorithm, `set_rules` gives an instrument the rules that the engine would give it:
+
+```cpp
+algorithm.set_rules({{ticker.id, {.price_tick = nt::Decimal("0.01"),
+                                  .quantity_step = nt::Decimal("0.00001")}}});
+```
 
 ## A plugin
 
@@ -149,7 +216,9 @@ that can reach it.
 
 ## Requirements
 
-- A C++20 compiler: Visual Studio 2022 or later, g++ 11 or later, or Apple clang.
+- A C++20 compiler: Visual Studio 2022 or later, g++ 11 or later, clang 14 or later, or Apple
+  clang. Its library has to read and write a `double` with `std::from_chars` and `std::to_chars`.
+  The SDK is tested with Apple clang 21.
 - CMake 3.22 or later.
 
 ## Build and test
@@ -198,7 +267,7 @@ Functions, variables and namespaces are written in `snake_case`, and types in `P
 | Path | Contents |
 |---|---|
 | `include/neurotrader.hpp` | Everything an algorithm needs, in one header |
-| `include/neurotrader/` | The class, the step, orders, indicators, parameters and the two forms |
+| `include/neurotrader/` | The class, the step, orders, amounts, rules, indicators, parameters and the two forms |
 | `include/neurotrader/abi/` | The records and frames of the plugin boundary |
 | `include/neurotrader/third_party/` | Code of other projects that the SDK carries with it |
 | `src/` | The sources of the library |
@@ -213,5 +282,7 @@ Functions, variables and namespaces are written in `snake_case`, and types in `P
 
 The SDK is licensed under the Mozilla Public License 2.0. See `LICENSE`. It carries the
 library JSON for Modern C++ by Niels Lohmann, which is under the MIT licence
-(`include/neurotrader/third_party/`), and the library cpp-httplib by Yuji Hirose, which is under
+(`include/neurotrader/third_party/`), the library Boost.Decimal by Matt Borland and Christopher
+Kormanyos, which is under the Boost Software License 1.0 (in the same folder), and the library
+cpp-httplib by Yuji Hirose, which is under
 the MIT licence as well (`src/third_party/`).

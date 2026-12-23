@@ -33,7 +33,7 @@
 namespace neurotrader::plugin {
 
 // The version of the boundary: the functions, the method numbers and the record layouts.
-inline constexpr std::uint32_t abi_version = 2;
+inline constexpr std::uint32_t abi_version = 3;
 
 // What a function of the boundary returns. Zero is success, and every failure is negative.
 enum class Status : std::int32_t {

@@ -174,11 +174,17 @@ struct Program::State {
     if (method == "validate") {
       session.algorithm->validate(tickers(params));
     } else if (method == "setup") {
+      const auto rules = params.find("rules");
+      if (rules == params.end() || !rules->is_object()) {
+        throw ProtocolError(rpc::invalid_params, "rules must be an object");
+      }
+      auto known = reading("rules", [&] { return detail::rules_from_json(*rules); });
       const auto arranged = tickers(params);
       session.tickers.clear();
       for (const auto &ticker : arranged) {
         session.tickers.insert(ticker.id);
       }
+      session.algorithm->set_rules(std::move(known));
       session.algorithm->setup(arranged);
     } else if (method == "step") {
       return step(session, params);

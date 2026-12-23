@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "neurotrader/errors.hpp"
@@ -18,6 +19,7 @@
 #include "neurotrader/market.hpp"
 #include "neurotrader/parameters.hpp"
 #include "neurotrader/random.hpp"
+#include "neurotrader/rules.hpp"
 #include "neurotrader/slots.hpp"
 #include "neurotrader/step.hpp"
 #include "neurotrader/trading.hpp"
@@ -96,6 +98,18 @@ public:
   // restored.
   virtual void restore_state(const Json &state);
 
+  // What the venue allows in an order of the ticker: the tick, the step and the smallest order.
+  //
+  // Available from `setup` on; before it, this throws `std::logic_error`. Neurotrader holds every
+  // order to the same rules. An instrument whose venue published none has empty ones, and an
+  // operation that needs a missing rule throws `RulesError`.
+  const InstrumentRules &rules(const Id &ticker) const;
+  const InstrumentRules &rules(const Ticker &ticker) const { return rules(ticker.id); }
+
+  // Sets what `rules` answers, by the id of the ticker. The engine does this before `setup`; call
+  // it yourself only in a test.
+  void set_rules(std::unordered_map<Id, InstrumentRules> rules) noexcept;
+
   // The generator for every random decision. The engine chooses its seed and records it, so
   // that a run can be repeated. Available from `validate` on, and not in the constructor,
   // where it throws `std::logic_error`. A pause saves its position and a resume restores it.
@@ -117,6 +131,7 @@ protected:
 
 private:
   Logger log_;
+  std::optional<std::unordered_map<Id, InstrumentRules>> rules_;
   std::optional<std::uint64_t> seed_;
   std::optional<Random> random_;
 };

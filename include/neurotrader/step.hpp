@@ -60,12 +60,12 @@ public:
   std::uint64_t number() const noexcept { return parts_.number; }
 
   // The candle of one ticker, or nothing if none closed at this boundary.
-  std::optional<Candle> candle(const Id &ticker) const noexcept;
-  std::optional<Candle> candle(const Ticker &ticker) const noexcept { return candle(ticker.id); }
+  std::optional<Candle> candle(const Id &ticker) const;
+  std::optional<Candle> candle(const Ticker &ticker) const { return candle(ticker.id); }
 
   // What the account holds of one asset, such as `ticker.quote`. An asset it does not hold is
   // a zero.
-  Holding holding(const Id &asset) const noexcept;
+  Holding holding(const Id &asset) const;
 
   // The algorithm's orders that still work at the broker, in the broker's order.
   //
