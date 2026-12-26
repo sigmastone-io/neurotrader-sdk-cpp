@@ -115,7 +115,9 @@ TEST_CASE("a period is a parameter with the entry Neurotrader's own algorithms p
       nt::param<nt::Period>("check")};
   const auto schema = nt::parameter_schema(list);
   CHECK(schema["required"] == nt::Json::parse(R"(["check"])"));
-  CHECK(schema["properties"]["every"] == nt::Json::parse(R"({
+  // Outside the check, because the older compiler of Visual Studio cannot print an expression
+  // that has an escaped quote in a raw string.
+  const auto entry = nt::Json::parse(R"({
     "title": "Schedule",
     "description": "When to buy. One of \"day\", \"week\" or \"month\" for the first candle of each calendar period, or {\"candles\": N} to act every N candles regardless of the calendar",
     "default": "month",
@@ -125,7 +127,8 @@ TEST_CASE("a period is a parameter with the entry Neurotrader's own algorithms p
        "properties": {"candles": {"type": "integer", "minimum": 1, "title": "Candles",
                                   "ui:widget": "spinbox", "ui:step": 1}},
        "required": ["candles"], "additionalProperties": false}
-    ]})"));
+    ]})");
+  CHECK(schema["properties"]["every"] == entry);
   CHECK(schema["properties"]["check"]["title"] == "check");
   CHECK_FALSE(schema["properties"]["check"].contains("default"));
 
