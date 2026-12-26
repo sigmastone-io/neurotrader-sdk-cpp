@@ -137,6 +137,9 @@ struct Holding {
   Decimal frozen{};
 
   Decimal total() const;
+
+  // Whether `amount` can be spent from what is free. Never for an amount below zero.
+  bool covers(const Decimal &amount) const;
 };
 
 // What is owed in one asset.
@@ -145,6 +148,9 @@ struct Liability {
   Decimal interest{};
 
   Decimal total() const;
+
+  // Whether nothing is owed.
+  bool is_zero() const;
 };
 
 // What a margin account offers, and the margin levels at which the broker acts.
@@ -157,6 +163,9 @@ struct MarginTerms {
 
   // Whether an order may ask for `leverage`. It may always ask for 1, which borrows nothing.
   bool offers(double leverage) const noexcept;
+
+  // The highest leverage on offer, and 1 where none is.
+  double max_leverage() const noexcept;
 };
 
 // Cash split by settlement, on an account whose trades do not settle at once.
@@ -183,6 +192,12 @@ struct Account {
   // Empty on an account whose trades settle at once.
   std::optional<Settlement> settlement;
 
+  // Whether the account can borrow at all.
+  bool is_margin_account() const noexcept { return terms.has_value(); }
+
+  // Whether an order may ask for `leverage`. On a spot account only 1 is on offer.
+  bool offers(double leverage) const noexcept;
+
   // What is owed in one asset. An asset in which nothing is owed is a zero.
   Liability borrowing(const Id &asset) const noexcept;
 
@@ -199,6 +214,13 @@ struct OrderOptions {
   TimeInForce time_in_force = {};
   // One of the account's leverage levels, or 1.0 for an order paid from the balance alone.
   double leverage = 1.0;
+  // Orders of one step that carry the same group are alternatives: when the broker executes one
+  // of them, it withdraws the others. A take profit and a stop loss on one position are the
+  // usual pair. `random().id()` makes the id of a new group, and the all-zero id is no group.
+  //
+  // Only a plugin can send a group. The protocol of the standalone form has no field for it, so
+  // there a step that returns an order in a group fails.
+  Id oco_group = {};
 };
 
 // One thing the algorithm wants done: an order to place, to cancel or to close. `buy`,

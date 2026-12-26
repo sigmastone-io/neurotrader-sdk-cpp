@@ -142,6 +142,68 @@ algorithm.set_rules({{ticker.id, {.price_tick = nt::Decimal("0.01"),
                                   .quantity_step = nt::Decimal("0.00001")}}});
 ```
 
+## Schedules
+
+Some algorithms act at intervals of the calendar and not at every candle: they buy once a month,
+or rebalance once a week. A count of candles cannot say this. Thirty candles are a month on daily
+data and half an hour on minute data, and they never line up with the first of a month. The SDK
+therefore has a period, which is a setting of the algorithm, and a schedule, which the algorithm
+asks at every candle.
+
+A `nt::Period` is the first candle of every day, of every week or of every calendar month, in UTC,
+or every so many candles: `nt::Period::day()`, `week()`, `month()` and `candles(5)`. A week starts
+on Monday. A period is a parameter like any other, and Neurotrader shows the field for it that its
+own periodic algorithms have:
+
+```cpp
+.parameters = {nt::param("every", nt::Period::month()).describe("When to buy")}
+```
+
+A `nt::Schedule` is made of the period, and `is_due` answers whether a candle is the first one of
+a period that the algorithm has not acted on yet:
+
+```cpp
+explicit Saver(const nt::Parameters &parameters) : schedule_(parameters.get<nt::Period>("every")) {}
+
+std::vector<nt::Action> step(const nt::Step &step) override {
+  const auto candle = step.candle(ticker_);
+  if (!candle || !schedule_.is_due(candle->open_time)) {
+    return {};
+  }
+  // This candle opens a new month.
+}
+```
+
+Call `is_due` once for every candle, because the call moves the schedule on. The first candle of a
+run is always due, so a monthly rule begins in the month in which the run begins. The boundary is
+read from the time of the candle, so a monthly rule means the same on daily and on hourly data, and
+data with a missing day still acts on the first candle that the period has.
+
+The position of a schedule is part of what a paused run has to remember. Without it, a resumed run
+would buy a second time in the same month. `to_json` gives the schedule with its position for
+`store_state`, and `nt::Schedule::from_json` reads it back in `restore_state`.
+
+## Order groups
+
+An algorithm often protects a position with two orders, of which only one may trade: a take profit
+above the price and a stop loss below it. Orders that carry the same group are such alternatives.
+When the broker executes one of them, it withdraws the others.
+
+```cpp
+const nt::Id group = random().id();
+return {nt::sell(ticker_, held, nt::take_profit(target), {.oco_group = group}),
+        nt::sell(ticker_, held, nt::stop_loss(floor), {.oco_group = group})};
+```
+
+`random().id()` makes the id of a new group. It comes from the generator that Neurotrader seeds, so
+a run that is repeated makes the same ids. Use that generator for every random decision of an
+algorithm, for the same reason: `random().chance(0.5)`, `below(10)` and `uniform()` give the same
+values whenever a run is repeated with its recorded seed.
+
+A group reaches Neurotrader from a plugin only. The protocol that a standalone program speaks has no
+field for it yet, so a step of a program that returns an order in a group fails with a message that
+says so.
+
 ## A plugin
 
 A plugin is a dynamic library. In CMake, the project fetches the SDK, and one function makes
@@ -267,7 +329,7 @@ Functions, variables and namespaces are written in `snake_case`, and types in `P
 | Path | Contents |
 |---|---|
 | `include/neurotrader.hpp` | Everything an algorithm needs, in one header |
-| `include/neurotrader/` | The class, the step, orders, amounts, rules, indicators, parameters and the two forms |
+| `include/neurotrader/` | The class, the step, orders, amounts, rules, indicators, parameters, schedules and the two forms |
 | `include/neurotrader/abi/` | The records and frames of the plugin boundary |
 | `include/neurotrader/third_party/` | Code of other projects that the SDK carries with it |
 | `src/` | The sources of the library |

@@ -89,6 +89,26 @@ private:
   nt::Json seen_;
 };
 
+// Protects a position with two orders, of which the broker is to execute one.
+class Bracket : public nt::Algorithm {
+public:
+  static nt::Definition definition() {
+    return {.id = "30000000-0000-4000-8000-00000000000a", .name = "Bracket"};
+  }
+
+  void setup(std::span<const nt::Ticker> tickers) override { ticker_ = tickers.front(); }
+
+  std::vector<nt::Action> step(const nt::Step &) override {
+    const nt::Id group = random().id();
+    return {
+        nt::sell(ticker_, nt::Decimal(1), nt::take_profit(nt::Decimal(120)), {.oco_group = group}),
+        nt::sell(ticker_, nt::Decimal(1), nt::stop_loss(nt::Decimal(90)), {.oco_group = group})};
+  }
+
+private:
+  nt::Ticker ticker_;
+};
+
 nt::Json tickers() {
   nt::Json ticker = nt::Json::object();
   ticker["id"] = ticker_id;
@@ -344,4 +364,14 @@ TEST_CASE("what is not a request is answered, and a notification is not") {
 TEST_CASE("a program whose parameters do not fit is not made") {
   CHECK_THROWS_AS(nt::Program::of<Echo>(object(R"({"size": "large"})")), nt::Refusal);
   CHECK_THROWS_AS(nt::Program::of<Echo>(object(R"({"length": 3})")), nt::Refusal);
+}
+
+TEST_CASE("a group of orders is refused, since the protocol has no field for it") {
+  auto program = nt::Program::of<Bracket>();
+  call(program, "initialize", object(R"({"protocol": [2], "seed": 1})"));
+  call(program, "setup", setup_params());
+  const auto failed = call(program, "step", step_params(1));
+  CHECK(code(failed) == nt::rpc::internal_error);
+  CHECK(failed.body["error"]["message"].get<std::string>().find("order in a group") !=
+        std::string::npos);
 }

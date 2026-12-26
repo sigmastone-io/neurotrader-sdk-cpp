@@ -130,12 +130,28 @@ Decimal Fill::notional() const { return detail::multiply(price, quantity); }
 
 Decimal Holding::total() const { return detail::add(free, frozen); }
 
+bool Holding::covers(const Decimal &amount) const { return amount >= Decimal(0) && free >= amount; }
+
 Decimal Liability::total() const { return detail::add(borrowed, interest); }
+
+bool Liability::is_zero() const { return !(total() > Decimal(0)); }
 
 bool MarginTerms::offers(double leverage) const noexcept {
   // The levels are copied and never calculated, so an exact comparison finds one.
   return leverage == 1.0 || std::find(leverage_levels.begin(), leverage_levels.end(), leverage) !=
                                 leverage_levels.end();
+}
+
+double MarginTerms::max_leverage() const noexcept {
+  double highest = 1.0;
+  for (const double level : leverage_levels) {
+    highest = std::max(highest, level);
+  }
+  return highest;
+}
+
+bool Account::offers(double leverage) const noexcept {
+  return terms ? terms->offers(leverage) : leverage == 1.0;
 }
 
 Decimal Account::borrowing_capacity(double leverage) const {
@@ -179,6 +195,7 @@ Action submit(const Id &ticker, Side side, const Decimal &quantity, const OrderT
                                 std::to_string(options.leverage));
   }
   record.leverage = options.leverage;
+  record.oco_group = options.oco_group.bytes();
   return Action(record);
 }
 

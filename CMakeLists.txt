@@ -34,6 +34,7 @@ add_library(
   src/plugin.cpp
   src/program.cpp
   src/rules.cpp
+  src/schedule.cpp
   src/server.cpp
   src/shared.cpp
   src/slots.cpp

@@ -25,6 +25,7 @@ add_executable(
   program.cpp
   rules.cpp
   rules_reference.cpp
+  schedule.cpp
   server.cpp
   slots.cpp
   trading.cpp)
@@ -45,3 +46,14 @@ neurotrader_plugin_settings(neurotrader_sdk_tests)
 neurotrader_sdk_warnings(neurotrader_sdk_tests)
 
 add_test(NAME neurotrader_sdk_tests COMMAND neurotrader_sdk_tests)
+
+# The example plugin, held to what `neurotrader_add_plugin` promises of every plugin. Windows
+# shows nothing of a library that it is not told to show, so there is nothing to hold it to.
+if(TARGET crossover AND NOT WIN32 AND CMAKE_NM)
+  add_test(
+    NAME plugin_exports
+    COMMAND
+      ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DOBJDUMP=${CMAKE_OBJDUMP}
+      -DSYSTEM=${CMAKE_SYSTEM_NAME} -DPLUGIN=$<TARGET_FILE:crossover> -P
+      ${CMAKE_CURRENT_SOURCE_DIR}/exports.cmake)
+endif()

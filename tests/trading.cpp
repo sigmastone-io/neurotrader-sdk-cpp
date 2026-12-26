@@ -6,6 +6,7 @@
 #include <chrono>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 
 #include <doctest/doctest.h>
@@ -158,4 +159,45 @@ TEST_CASE("the account says how much more it can borrow") {
   CHECK(account.borrowing_capacity(2.0) == Decimal(0));
   account.equity = Decimal("-1");
   CHECK(account.borrowing_capacity(2.0) == Decimal(0));
+}
+
+TEST_CASE("orders of one group carry its id, and an order without one carries none") {
+  nt::Random random(7);
+  const nt::Id group = random.id();
+  CHECK_FALSE(group.is_nil());
+  // A random UUID by its marks, and the same one for the same seed.
+  CHECK(group.to_string()[14] == '4');
+  CHECK(std::string("89ab").find(group.to_string()[19]) != std::string::npos);
+  CHECK(nt::Random(7).id() == group);
+  CHECK(random.id() != group);
+
+  const auto profit =
+      nt::sell(btceur(), one, nt::take_profit(Decimal(120)), {.oco_group = group}).record();
+  const auto loss =
+      nt::sell(btceur(), one, nt::stop_loss(Decimal(90)), {.oco_group = group}).record();
+  CHECK(nt::Id(profit.oco_group) == group);
+  CHECK(profit.oco_group == loss.oco_group);
+  CHECK(nt::buy(btceur(), one).record().oco_group == nt::abi::no_id);
+}
+
+TEST_CASE("an account answers what a decision asks of it") {
+  const nt::Holding cash{.free = Decimal("10.5"), .frozen = Decimal(4)};
+  CHECK(cash.covers(Decimal("10.5")));
+  CHECK(cash.covers(Decimal(0)));
+  CHECK_FALSE(cash.covers(Decimal("10.51")));
+  CHECK_FALSE(cash.covers(Decimal(-1)));
+
+  CHECK(nt::Liability{}.is_zero());
+  CHECK_FALSE(nt::Liability{.borrowed = Decimal(0), .interest = Decimal("0.01")}.is_zero());
+
+  nt::Account account;
+  CHECK_FALSE(account.is_margin_account());
+  CHECK(account.offers(1.0));
+  CHECK_FALSE(account.offers(3.0));
+  account.terms = nt::MarginTerms{.leverage_levels = {2.0, 3.0, 5.0}};
+  CHECK(account.is_margin_account());
+  CHECK(account.offers(3.0));
+  CHECK_FALSE(account.offers(4.0));
+  CHECK(account.terms->max_leverage() == 5.0);
+  CHECK(nt::MarginTerms{}.max_leverage() == 1.0);
 }

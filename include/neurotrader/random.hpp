@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <limits>
 
+#include "neurotrader/id.hpp"
+
 namespace neurotrader {
 
 class Random {
@@ -57,6 +59,22 @@ public:
 
   // True with the given probability.
   constexpr bool chance(double probability) noexcept { return uniform() < probability; }
+
+  // A new id, for a group of orders. It is drawn from the generator, so a repeated run makes
+  // the same ids.
+  constexpr Id id() noexcept {
+    abi::Id bytes{};
+    for (std::size_t half = 0; half < 2; ++half) {
+      const std::uint64_t value = (*this)();
+      for (std::size_t at = 0; at < 8; ++at) {
+        bytes[half * 8 + at] = static_cast<std::uint8_t>(value >> (56 - 8 * at));
+      }
+    }
+    // The marks of a random UUID: version 4, and the variant of RFC 4122.
+    bytes[6] = static_cast<std::uint8_t>((bytes[6] & 0x0fU) | 0x40U);
+    bytes[8] = static_cast<std::uint8_t>((bytes[8] & 0x3fU) | 0x80U);
+    return Id(bytes);
+  }
 
   // The position of the generator, which a pause saves and a resume restores.
   constexpr std::uint64_t state() const noexcept { return state_; }
