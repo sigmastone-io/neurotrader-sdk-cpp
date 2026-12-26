@@ -53,6 +53,10 @@ set(boost_decimal_dir include/neurotrader/third_party/boost-decimal)
 target_include_directories(
   neurotrader_sdk SYSTEM PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${boost_decimal_dir}>
                                 $<INSTALL_INTERFACE:${boost_decimal_dir}>)
+# Boost.Decimal passes a 256-bit number by value, and g++ notes in every file that the way such
+# a value is passed changed in GCC 4.6. Nothing in a plugin can answer that note, so it is off
+# for the SDK and for whoever uses it.
+target_compile_options(neurotrader_sdk PUBLIC $<$<CXX_COMPILER_ID:GNU>:-Wno-psabi>)
 # So that an installed SDK is `neurotrader::sdk` as well.
 set_target_properties(neurotrader_sdk PROPERTIES EXPORT_NAME sdk)
 target_compile_definitions(neurotrader_sdk PRIVATE NEUROTRADER_SDK_VERSION="${PROJECT_VERSION}")
