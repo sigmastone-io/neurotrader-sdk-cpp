@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "neurotrader/json.hpp"
+#include "neurotrader/schedule.hpp"
 
 namespace neurotrader {
 
@@ -40,11 +41,13 @@ namespace detail {
 
 template <class T>
 concept ParameterValue = std::same_as<T, bool> || std::integral<T> || std::floating_point<T> ||
-                         std::convertible_to<T, std::string_view>;
+                         std::same_as<T, Period> || std::convertible_to<T, std::string_view>;
 
-// The JSON Schema type of a C++ type.
+// The JSON Schema type of a C++ type. A period has none of its own, and is called "period".
 template <ParameterValue T> constexpr const char *schema_type() noexcept {
-  if constexpr (std::same_as<T, bool>) {
+  if constexpr (std::same_as<T, Period>) {
+    return "period";
+  } else if constexpr (std::same_as<T, bool>) {
     return "boolean";
   } else if constexpr (std::integral<T>) {
     return "integer";
@@ -56,7 +59,9 @@ template <ParameterValue T> constexpr const char *schema_type() noexcept {
 }
 
 template <ParameterValue T> Json to_json_value(const T &value) {
-  if constexpr (std::same_as<T, bool> || std::integral<T> || std::floating_point<T>) {
+  if constexpr (std::same_as<T, Period>) {
+    return value.to_json();
+  } else if constexpr (std::same_as<T, bool> || std::integral<T> || std::floating_point<T>) {
     return Json(value);
   } else {
     return Json(std::string(std::string_view(value)));
@@ -78,7 +83,8 @@ public:
   }
   Param &&range(double minimum, double maximum) && { return std::move(range(minimum, maximum)); }
 
-  // The values a user may choose from. Each must have the type of the parameter.
+  // The values a user may choose from. Each must have the type of the parameter. A period has
+  // its own choices and takes none.
   Param &choices(std::vector<Json> values) & {
     choices_ = std::move(values);
     return *this;
@@ -100,6 +106,8 @@ public:
   Param &&title(std::string text) && { return std::move(title(std::move(text))); }
 
   const std::string &name() const noexcept { return name_; }
+  // "boolean", "integer", "number", "string" or "period".
+  const std::string &type() const noexcept { return type_; }
   bool required() const noexcept { return !default_.has_value(); }
 
   // The entry of the parameter in a JSON Schema. Throws `std::invalid_argument` if the
@@ -126,7 +134,8 @@ private:
 
 // A parameter with a default. Its type is that of the default: `param("period", 20)` is an
 // integer, `param("width", 2.0)` a number, `param("long_only", true)` a boolean and
-// `param("mode", "fast")` a string.
+// `param("mode", "fast")` a string. `param("every", nt::Period::month())` is a period, which a user
+// sets to a day, a week, a month or a number of candles, and which a `Schedule` is made of.
 template <detail::ParameterValue T> Param param(std::string name, T default_value) {
   return Param(std::move(name), detail::schema_type<T>(), detail::to_json_value(default_value));
 }
@@ -147,7 +156,11 @@ public:
   // in what a user configured.
   template <detail::ParameterValue T> T get(std::string_view name) const {
     const Json &value = find(name);
-    if constexpr (std::same_as<T, bool>) {
+    if constexpr (std::same_as<T, Period>) {
+      if (const auto period = Period::from_json(value)) {
+        return *period;
+      }
+    } else if constexpr (std::same_as<T, bool>) {
       if (value.is_boolean()) {
         return value.template get<bool>();
       }

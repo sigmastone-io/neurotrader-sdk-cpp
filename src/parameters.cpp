@@ -18,6 +18,9 @@ bool is_whole(double value) noexcept { return std::isfinite(value) && std::trunc
 // Whether a JSON value has the type a schema names. An integer is accepted as a number, and
 // not the other way round.
 bool has_type(const Json &value, const std::string &type) noexcept {
+  if (type == "period") {
+    return Period::from_json(value).has_value();
+  }
   if (type == "boolean") {
     return value.is_boolean();
   }
@@ -31,6 +34,9 @@ bool has_type(const Json &value, const std::string &type) noexcept {
 }
 
 const char *article_and_type(const std::string &type) noexcept {
+  if (type == "period") {
+    return "\"day\", \"week\", \"month\" or {\"candles\": N} with N of at least 1";
+  }
   if (type == "boolean") {
     return "true or false";
   }
@@ -49,6 +55,34 @@ Json bound(const std::string &type, double value) {
     return static_cast<std::int64_t>(value);
   }
   return value;
+}
+
+// The entry of a period. It is the one Neurotrader's own periodic algorithms publish, so that a
+// form shows the same field for both.
+Json period_schema(const std::string &title, const std::optional<std::string> &description,
+                   const std::optional<Json> &default_value) {
+  const char *const choices =
+      "One of \"day\", \"week\" or \"month\" for the first candle of each calendar period, or "
+      "{\"candles\": N} to act every N candles regardless of the calendar";
+  Json candles = {{"type", "integer"},
+                  {"minimum", 1},
+                  {"title", "Candles"},
+                  {"ui:widget", "spinbox"},
+                  {"ui:step", 1}};
+  Json entry = {{"title", title},
+                {"description", description ? *description + ". " + choices : std::string(choices)},
+                {"oneOf", Json::array({{{"type", "string"},
+                                        {"enum", {"day", "week", "month"}},
+                                        {"title", "Calendar period"}},
+                                       {{"type", "object"},
+                                        {"title", "Every N candles"},
+                                        {"properties", {{"candles", std::move(candles)}}},
+                                        {"required", {"candles"}},
+                                        {"additionalProperties", false}}})}};
+  if (default_value) {
+    entry["default"] = *default_value;
+  }
+  return entry;
 }
 
 std::string joined(const std::vector<Json> &values) {
@@ -74,6 +108,12 @@ Json Param::schema() const {
   }
   if (minimum_ && maximum_ && !(*minimum_ <= *maximum_)) {
     throw std::invalid_argument("the range of the parameter " + name_ + " ends before it begins");
+  }
+  if (type_ == "period") {
+    if (!choices_.empty()) {
+      throw std::invalid_argument("the parameter " + name_ + " is a period and takes no choices");
+    }
+    return period_schema(title_.value_or(name_), description_, default_);
   }
   for (const auto &choice : choices_) {
     if (!has_type(choice, type_)) {
@@ -164,7 +204,7 @@ Parameters Parameters::resolve(std::string_view algorithm, std::span<const Param
   for (const auto &parameter : declared) {
     const std::string &name = parameter.name();
     const Json &entry = schema["properties"][name];
-    const std::string type = entry["type"].get<std::string>();
+    const std::string &type = parameter.type();
     if (given.is_null() || !given.contains(name)) {
       if (!entry.contains("default")) {
         throw Refusal(who + " needs a value for " + name);

@@ -108,3 +108,46 @@ TEST_CASE("a parameter that contradicts itself cannot be published") {
   const std::vector<nt::Param> twice = {nt::param("a", 1), nt::param("a", 2)};
   CHECK_THROWS_AS(nt::parameter_schema(twice), std::invalid_argument);
 }
+
+TEST_CASE("a period is a parameter with the entry Neurotrader's own algorithms publish") {
+  const std::vector<nt::Param> list = {
+      nt::param("every", nt::Period::month()).describe("When to buy").title("Schedule"),
+      nt::param<nt::Period>("check")};
+  const auto schema = nt::parameter_schema(list);
+  CHECK(schema["required"] == nt::Json::parse(R"(["check"])"));
+  // Outside the check, because the older compiler of Visual Studio cannot print an expression
+  // that has an escaped quote in a raw string.
+  const auto entry = nt::Json::parse(R"({
+    "title": "Schedule",
+    "description": "When to buy. One of \"day\", \"week\" or \"month\" for the first candle of each calendar period, or {\"candles\": N} to act every N candles regardless of the calendar",
+    "default": "month",
+    "oneOf": [
+      {"type": "string", "enum": ["day", "week", "month"], "title": "Calendar period"},
+      {"type": "object", "title": "Every N candles",
+       "properties": {"candles": {"type": "integer", "minimum": 1, "title": "Candles",
+                                  "ui:widget": "spinbox", "ui:step": 1}},
+       "required": ["candles"], "additionalProperties": false}
+    ]})");
+  CHECK(schema["properties"]["every"] == entry);
+  CHECK(schema["properties"]["check"]["title"] == "check");
+  CHECK_FALSE(schema["properties"]["check"].contains("default"));
+
+  const auto read = [&list](const char *given) {
+    return nt::Parameters::resolve("Saver", list, nt::Json::parse(given));
+  };
+  const auto values = read(R"({"check": {"candles": 4}})");
+  CHECK(values.get<nt::Period>("every") == nt::Period::month());
+  CHECK(values.get<nt::Period>("check") == nt::Period::candles(4));
+  CHECK(read(R"({"check": "day", "every": "week"})").get<nt::Period>("every") ==
+        nt::Period::week());
+  CHECK_THROWS_WITH_AS(read(R"({"check": {"candles": 0}})"),
+                       "check must be \"day\", \"week\", \"month\" or {\"candles\": N} with N of "
+                       "at least 1, not {\"candles\":0}",
+                       nt::Refusal);
+  CHECK_THROWS_WITH_AS(read("{}"), "Saver needs a value for check", nt::Refusal);
+  CHECK_THROWS_AS(values.get<int>("every"), std::logic_error);
+  CHECK_THROWS_AS(nt::param("every", nt::Period::day()).range(1, 2).schema(),
+                  std::invalid_argument);
+  CHECK_THROWS_AS(nt::param("every", nt::Period::day()).choices({"day"}).schema(),
+                  std::invalid_argument);
+}
