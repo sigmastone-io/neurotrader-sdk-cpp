@@ -1,8 +1,13 @@
 # Neurotrader SDK for C++
 
-The C++ library for writing Neurotrader algorithms. An algorithm written with it runs in two
-forms from one source: as a plugin, a dynamic library that Neurotrader loads, and as a
-standalone program that Neurotrader reaches over the network.
+This repository holds the C++ library for writing Neurotrader algorithms. Neurotrader is a
+desktop application that tests trading algorithms on historical market data and runs them on a
+live market. An algorithm written with the library runs in two forms from one source: as a
+plugin, a dynamic library that Neurotrader loads, and as a standalone program that Neurotrader
+reaches over the network. The library is for authors of algorithms. To start an algorithm of your
+own, copy
+[neurotrader-plugin-skeleton-cpp](https://github.com/sigmastone-io/neurotrader-plugin-skeleton-cpp),
+which is a complete plugin project, and use this page as the reference.
 
 The SDK is under construction and has no release yet. Both forms work: an algorithm is a
 class, its parameters and indicators are declared in it, one line makes the library that
@@ -287,15 +292,18 @@ that can reach it.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 The tests need doctest. CMake downloads its one header into the build folder and checks it
 against a checksum.
 
 On Windows, Visual Studio does not put its CMake on the path. Run the commands in a
-"Developer PowerShell for VS", or open the folder in Visual Studio.
+"Developer PowerShell for VS", or open the folder in Visual Studio. CMake there writes a build
+for several configurations, and `--config Release` and `-C Release` choose one of them. Where
+CMake writes a build for one configuration, as it does with Make and Ninja, the two options
+change nothing.
 
 ## Install
 
@@ -339,6 +347,39 @@ Functions, variables and namespaces are written in `snake_case`, and types in `P
 | `tests/consumer/` | A small project that uses the SDK from outside, which CI builds |
 | `src/third_party/` | Code of another project that only the sources use |
 | `cmake/` | `neurotrader_add_plugin`, `neurotrader_add_program`, the install rules and the formatting targets |
+
+## Related repositories
+
+The SDK is one of three SDKs for Neurotrader algorithms.
+[neurotrader-sdk](https://github.com/sigmastone-io/neurotrader-sdk) is the SDK for Rust, and it
+defines the binary records that all three read and write. The files in `tests/frames/` are copies
+of its recorded payloads.
+[neurotrader-sdk-python](https://github.com/sigmastone-io/neurotrader-sdk-python) is the SDK for
+Python.
+[neurotrader-plugin-skeleton-cpp](https://github.com/sigmastone-io/neurotrader-plugin-skeleton-cpp)
+is a complete plugin project that is built with this SDK, with an example algorithm and its tests.
+
+## Documentation and help
+
+The documentation of Neurotrader is at <https://docs.neurotrader.sigmastone.io>. It has no page
+about algorithms in C++ yet, so this page and the README of the skeleton are the documentation of
+the SDK. Two pages of the site are useful all the same.
+[Plugin upload](https://docs.neurotrader.sigmastone.io/guides/plugin-upload/) describes the
+**Algorithms** page of the application, where a plugin is added, built and removed, and
+[Remote algorithms](https://docs.neurotrader.sigmastone.io/developer/remote-algorithms/) describes
+the protocol that the standalone form speaks.
+
+If you find a defect in the SDK or a gap in this documentation, open an issue at
+<https://github.com/sigmastone-io/neurotrader-sdk-cpp/issues>. A question about the application
+itself goes to support@sigmastone.io. Do not report a security problem in an issue, because an
+issue is public. [SECURITY.md](SECURITY.md) describes how to report one in private.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to propose a change, which rules a change follows and
+what belongs in the SDK. At present we take proposals as issues, and we do not yet merge pull
+requests from outside Sigmastone. Everyone who takes part is expected to follow the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Licence
 
