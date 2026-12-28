@@ -217,9 +217,6 @@ struct OrderOptions {
   // Orders of one step that carry the same group are alternatives: when the broker executes one
   // of them, it withdraws the others. A take profit and a stop loss on one position are the
   // usual pair. `random().id()` makes the id of a new group, and the all-zero id is no group.
-  //
-  // Only a plugin can send a group. The protocol of the standalone form has no field for it, so
-  // there a step that returns an order in a group fails.
   Id oco_group = {};
 };
 

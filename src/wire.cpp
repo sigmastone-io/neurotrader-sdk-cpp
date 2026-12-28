@@ -385,10 +385,6 @@ Json action_to_json(const abi::Action &record) {
   default:
     time_in_force = {{"type", "good_till_canceled"}};
   }
-  if (record.oco_group != abi::no_id) {
-    throw std::logic_error("step() returned an order in a group, which the protocol of a "
-                           "standalone program cannot carry: build the algorithm as a plugin");
-  }
   Json order = Json::object();
   order["ticker"] = Id(record.ticker).to_string();
   order["side"] = record.side == abi::tag::side_sell ? "sell" : "buy";
@@ -398,6 +394,10 @@ Json action_to_json(const abi::Action &record) {
   // Absent is the spot level.
   if (record.leverage != 1.0) {
     order["leverage"] = record.leverage;
+  }
+  // Absent is no group.
+  if (record.oco_group != abi::no_id) {
+    order["oco_group"] = Id(record.oco_group).to_string();
   }
   Json action = Json::object();
   action["type"] = "submit_order";

@@ -205,10 +205,6 @@ a run that is repeated makes the same ids. Use that generator for every random d
 algorithm, for the same reason: `random().chance(0.5)`, `below(10)` and `uniform()` give the same
 values whenever a run is repeated with its recorded seed.
 
-A group reaches Neurotrader from a plugin only. The protocol that a standalone program speaks has no
-field for it yet, so a step of a program that returns an order in a group fails with a message that
-says so.
-
 ## A plugin
 
 A plugin is a dynamic library. In CMake, the project fetches the SDK, and one function makes
