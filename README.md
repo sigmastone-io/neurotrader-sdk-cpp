@@ -282,17 +282,21 @@ that can reach it.
 
 A release of the SDK has the version of the release of Neurotrader that it is made for: the SDK
 0.1.0-beta.6 is for Neurotrader 0.1.0-beta.6. If the SDK is released again before the next release
-of Neurotrader, the version gets one more number, as in 0.1.0-beta.6.1. A plugin reports the
-version of the SDK that it was built with, and Neurotrader records it with the plugin.
+of Neurotrader, the version gets one more number, as in 0.1.0-beta.6.1.
+
+**Build a plugin with the SDK that is made for the Neurotrader that runs it.** A plugin carries the
+version of the SDK that it was built with, and Neurotrader reads that version when it loads the
+plugin. It refuses a plugin whose SDK was made for another release of Neurotrader and names both
+versions. Neurotrader 0.1.0-beta.6 therefore loads a plugin that was built with the SDK 0.1.0-beta.6
+or 0.1.0-beta.6.1, and no other. When you move to another release of Neurotrader, change the release
+of the SDK in your project, build the plugin again and add the new file to Neurotrader.
 
 Two more numbers decide whether an algorithm and Neurotrader can work together.
 
 The first is the version of the plugin interface, which covers the six functions that a plugin
 exports and the layout of the records that cross them. This release writes version 3, and
 `neurotrader::plugin::abi_version` holds the number. Neurotrader reads it before anything else and
-loads a plugin only if the number is its own. Build a plugin with the release of the SDK that
-goes with the Neurotrader that loads it, and build it again when you move to another release of
-Neurotrader.
+loads a plugin only if the number is its own.
 
 The second is the version of the remote protocol, which a standalone program speaks. This release
 speaks version 2, and `neurotrader::protocol_version` holds the number. Neurotrader offers the
