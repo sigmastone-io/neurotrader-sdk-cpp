@@ -24,5 +24,5 @@ who tests our software, and what is out of scope.
 
 ## Supported versions
 
-The SDK has no release yet. A fix is made on the branch `dev`, which is the only supported line of
-the SDK. Once there are releases, a fix is made for the latest one.
+A fix is made for the latest release of the SDK and is published as a new release. Earlier
+releases get no fixes.

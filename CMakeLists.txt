@@ -10,6 +10,16 @@ project(
   DESCRIPTION "The C++ SDK for Neurotrader algorithms"
   LANGUAGES CXX)
 
+# The version of a pre-release ends in a label, as in 0.1.0-beta.6, and CMake's own version holds
+# numbers only. The whole version is therefore put together here. It is what a plugin reports to
+# Neurotrader, and the tag of a release has to say the same. A release without a label has an
+# empty one.
+set(NEUROTRADER_SDK_PRERELEASE "beta.6")
+set(NEUROTRADER_SDK_VERSION "${PROJECT_VERSION}")
+if(NEUROTRADER_SDK_PRERELEASE)
+  string(APPEND NEUROTRADER_SDK_VERSION "-${NEUROTRADER_SDK_PRERELEASE}")
+endif()
+
 # The tests, the examples and the formatting targets are for work on the SDK itself. A project
 # that fetches the SDK gets the library and the functions that make a plugin and a program,
 # and nothing else.
@@ -59,7 +69,8 @@ target_include_directories(
 target_compile_options(neurotrader_sdk PUBLIC $<$<CXX_COMPILER_ID:GNU>:-Wno-psabi>)
 # So that an installed SDK is `neurotrader::sdk` as well.
 set_target_properties(neurotrader_sdk PROPERTIES EXPORT_NAME sdk)
-target_compile_definitions(neurotrader_sdk PRIVATE NEUROTRADER_SDK_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(neurotrader_sdk
+                           PRIVATE NEUROTRADER_SDK_VERSION="${NEUROTRADER_SDK_VERSION}")
 
 # The servers of the standalone form need threads and sockets. A plugin links the same library
 # and takes none of it, because nothing in a plugin refers to the servers.

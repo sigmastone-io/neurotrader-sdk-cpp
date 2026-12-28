@@ -39,6 +39,9 @@ if(MSVC)
 endif()
 target_compile_definitions(
   neurotrader_sdk_tests PRIVATE NEUROTRADER_SDK_FRAMES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/frames")
+# What a plugin has to report as the version of the SDK.
+target_compile_definitions(neurotrader_sdk_tests
+                           PRIVATE NEUROTRADER_SDK_VERSION="${NEUROTRADER_SDK_VERSION}")
 
 # The test program plays a plugin: `plugin.cpp` exports the six functions and calls them.
 target_compile_definitions(neurotrader_sdk_tests PRIVATE NEUROTRADER_PLUGIN_NAME="sdk-tests")

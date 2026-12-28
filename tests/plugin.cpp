@@ -284,7 +284,7 @@ TEST_CASE("the manifest lists the algorithms, and reports its length to a buffer
   const auto manifest = nt::Json::parse(out.begin(), out.end());
   CHECK(manifest["name"] == "sdk-tests");
   CHECK(manifest["abi_version"] == 3);
-  CHECK(manifest["sdk_version"].is_string());
+  CHECK(manifest["sdk_version"] == NEUROTRADER_SDK_VERSION);
   REQUIRE(manifest["algorithms"].size() == 3);
 
   const auto &probe = manifest["algorithms"][0];
