@@ -3,8 +3,8 @@
 
 name: Release
 
-# A tag such as v0.1.0 makes the release archive, builds a project from it, and prepares a
-# release that carries the archive and its checksum. The release is a draft: publishing it is
+# A tag such as v0.1.0-beta.6 makes the release archive, builds a project from it, and prepares
+# a release that carries the archive and its checksum. The release is a draft: publishing it is
 # a person's decision.
 on:
   push:
@@ -31,11 +31,14 @@ jobs:
       run: |
         set -eu
         version="${GITHUB_REF_NAME#v}"
+        # The same two lines that CMakeLists.txt puts the version together from.
         project="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt)"
-        case "$version" in
-          "$project"|"$project"-*) ;;
-          *) echo "The tag says $version and CMakeLists.txt says $project"; exit 1 ;;
-        esac
+        label="$(sed -n 's/^set(NEUROTRADER_SDK_PRERELEASE "\(.*\)")$/\1/p' CMakeLists.txt)"
+        whole="$project${label:+-$label}"
+        if [ -z "$project" ] || [ "$version" != "$whole" ]; then
+          echo "The tag says $version and CMakeLists.txt says $whole"
+          exit 1
+        fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
     - name: Make the archive
       env:

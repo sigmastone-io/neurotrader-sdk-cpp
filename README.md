@@ -9,9 +9,10 @@ own, copy
 [neurotrader-plugin-skeleton-cpp](https://github.com/sigmastone-io/neurotrader-plugin-skeleton-cpp),
 which is a complete plugin project, and use this page as the reference.
 
-The SDK is under construction and has no release yet. Both forms work: an algorithm is a
-class, its parameters and indicators are declared in it, one line makes the library that
-Neurotrader loads, and one line makes the program that it reaches.
+An algorithm is a class. Its parameters and indicators are declared in it, one line makes the
+library that Neurotrader loads, and one line makes the program that it reaches. The SDK is
+released together with Neurotrader, and both are in beta. The section [Versions](#versions) says
+which release of the SDK goes with which release of Neurotrader.
 
 ## An algorithm
 
@@ -217,7 +218,7 @@ project(my_strategies LANGUAGES CXX)
 include(FetchContent)
 FetchContent_Declare(
   neurotrader_sdk
-  URL https://github.com/sigmastone-io/neurotrader-sdk-cpp/releases/download/v0.1.0/neurotrader-sdk-cpp-0.1.0.tar.gz
+  URL https://github.com/sigmastone-io/neurotrader-sdk-cpp/releases/download/v0.1.0-beta.6/neurotrader-sdk-cpp-0.1.0-beta.6.tar.gz
   URL_HASH SHA256=<the checksum that the release states>)
 FetchContent_MakeAvailable(neurotrader_sdk)
 
@@ -230,10 +231,10 @@ generates for: `build/my_strategies.dll` on Windows, `build/my_strategies.so` on
 project that is linked to it.
 
 Every release carries a source archive and its checksum, and the notes of the release give
-these lines with both filled in. The SDK is compiled together with the plugin, by the same
-compiler and with the same settings, so there is no binary of the SDK to match. Until the
-first release, clone the repository beside the project and use
-`add_subdirectory(neurotrader-sdk-cpp)` in place of the four lines that fetch.
+these lines with both filled in. The releases are listed at
+<https://github.com/sigmastone-io/neurotrader-sdk-cpp/releases>. The SDK is compiled together
+with the plugin, by the same compiler and with the same settings, so there is no binary of the
+SDK to match.
 
 `neurotrader_add_plugin` names the plugin after its target, links the C++ runtime into the
 library, and shows nothing of it but the six functions that Neurotrader calls. The library
@@ -276,6 +277,30 @@ Nothing in the protocol checks who is calling. The program therefore listens on 
 address, where only programs on the same machine reach it, and it refuses requests that come
 from a web page. A host other than the loopback address opens the algorithm to every machine
 that can reach it.
+
+## Versions
+
+A release of the SDK has the version of the release of Neurotrader that it is made for: the SDK
+0.1.0-beta.6 is for Neurotrader 0.1.0-beta.6. If the SDK is released again before the next release
+of Neurotrader, the version gets one more number, as in 0.1.0-beta.6.1. A plugin reports the
+version of the SDK that it was built with, and Neurotrader records it with the plugin.
+
+Two more numbers decide whether an algorithm and Neurotrader can work together.
+
+The first is the version of the plugin interface, which covers the six functions that a plugin
+exports and the layout of the records that cross them. This release writes version 3, and
+`neurotrader::plugin::abi_version` holds the number. Neurotrader reads it before anything else and
+loads a plugin only if the number is its own. Build a plugin with the release of the SDK that
+goes with the Neurotrader that loads it, and build it again when you move to another release of
+Neurotrader.
+
+The second is the version of the remote protocol, which a standalone program speaks. This release
+speaks version 2, and `neurotrader::protocol_version` holds the number. Neurotrader offers the
+versions that it speaks when it opens a session, and a program refuses a session that offers
+none of its own, with a message that names both.
+
+Until version 1.0, a release may change what an algorithm is written against. The notes of each
+release say what changed.
 
 ## Requirements
 
