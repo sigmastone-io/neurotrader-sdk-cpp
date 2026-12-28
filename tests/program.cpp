@@ -366,12 +366,21 @@ TEST_CASE("a program whose parameters do not fit is not made") {
   CHECK_THROWS_AS(nt::Program::of<Echo>(object(R"({"length": 3})")), nt::Refusal);
 }
 
-TEST_CASE("a group of orders is refused, since the protocol has no field for it") {
+TEST_CASE("orders of one group carry its id to the engine, and a new group has a new id") {
   auto program = nt::Program::of<Bracket>();
   call(program, "initialize", object(R"({"protocol": [2], "seed": 1})"));
   call(program, "setup", setup_params());
-  const auto failed = call(program, "step", step_params(1));
-  CHECK(code(failed) == nt::rpc::internal_error);
-  CHECK(failed.body["error"]["message"].get<std::string>().find("order in a group") !=
-        std::string::npos);
+  const auto actions = call(program, "step", step_params(1)).body["result"]["actions"];
+  REQUIRE(actions.size() == 2);
+  CHECK(actions[0]["order"]["order_type"]["type"] == "take_profit");
+  CHECK(actions[1]["order"]["order_type"]["type"] == "stop_loss");
+  const auto group = actions[0]["order"]["oco_group"].get<std::string>();
+  CHECK(group.size() == 36);
+  CHECK(group != "00000000-0000-0000-0000-000000000000");
+  CHECK(actions[1]["order"]["oco_group"] == group);
+
+  const auto later = call(program, "step", step_params(2)).body["result"]["actions"];
+  REQUIRE(later.size() == 2);
+  CHECK(later[0]["order"]["oco_group"] != group);
+  CHECK(later[1]["order"]["oco_group"] == later[0]["order"]["oco_group"]);
 }
